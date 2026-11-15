@@ -22,6 +22,7 @@ class SlowConnector(BaseSiteConnector):
         self.site_name = name
         self.delay = delay
         self.started_at: float | None = None
+        self.finished_at: float | None = None
         self.seen_keywords: list[str] = []
 
     def search(
@@ -30,6 +31,7 @@ class SlowConnector(BaseSiteConnector):
         self.started_at = time.monotonic()
         self.seen_keywords.append(query)
         time.sleep(self.delay)
+        self.finished_at = time.monotonic()
         return [
             SiteItem(
                 site=self.site_name,
@@ -76,11 +78,14 @@ def test_sites_run_concurrently_and_keep_configured_order() -> None:
     a, b, c = SlowConnector("a", 0.3), SlowConnector("b", 0.3), SlowConnector("c", 0.3)
     researcher = SiteResearcher({"a": a, "b": b, "c": c})
 
-    t0 = time.monotonic()
     bundle = _run(researcher, ["k1"], ["c", "a", "b"])
-    elapsed = time.monotonic() - t0
 
-    assert elapsed < 0.75, f"sites ran serially ({elapsed:.2f}s)"
+    # Overlap, not wall time: every search starts before any finishes. A
+    # wall-clock bound flaked on a loaded machine (1.19s at load average 9).
+    starts = [x.started_at for x in (a, b, c)]
+    ends = [x.finished_at for x in (a, b, c)]
+    assert None not in starts and None not in ends
+    assert max(starts) < min(ends), "sites ran serially"
     assert list(bundle.items_by_site) == ["c", "a", "b"]
     assert bundle.total_items() == 3
     assert all(
