@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import math
 import os
 import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, TypeVar
@@ -326,6 +328,23 @@ def run_branches(
 CLAUDE_HEADLESS_ARGS = ("--settings", '{"disableAllHooks":true}')
 
 
+# A ceiling on harness calls made inside a scope (the second search pass):
+# lower than the run-wide timeout, never higher.
+_timeout_cap: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "cli_timeout_cap", default=None
+)
+
+
+@contextlib.contextmanager
+def cli_timeout_cap(seconds: float) -> Iterator[None]:
+    """Cap :func:`cli_harness_timeout` at ``seconds`` inside the block."""
+    token = _timeout_cap.set(seconds)
+    try:
+        yield
+    finally:
+        _timeout_cap.reset(token)
+
+
 def cli_harness_timeout(default: float = _CLI_HARNESS_TIMEOUT) -> float:
     """Wall-clock timeout (seconds) for one coding-agent CLI subprocess.
 
@@ -347,8 +366,13 @@ def cli_harness_timeout(default: float = _CLI_HARNESS_TIMEOUT) -> float:
         except ValueError:
             explicit = 0.0
         if math.isfinite(explicit) and explicit > 0:
-            return explicit
-    return max(default, provider_http_timeout(0.0))
+            return _capped(explicit)
+    return _capped(max(default, provider_http_timeout(0.0)))
+
+
+def _capped(seconds: float) -> float:
+    cap = _timeout_cap.get()
+    return min(seconds, cap) if cap else seconds
 
 
 def recency_to_perplexity_filter(days: int) -> str:

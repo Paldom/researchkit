@@ -148,6 +148,10 @@ class TestCitations:
         issues = check_publication({"report.md": cited.texts[0]}, cited, archive)
         kinds = {(i.kind, i.hard) for i in issues}
         assert ("chatbot_artifact", True) in kinds
+        said = check_publication({"r": "As an AI language model, I cannot."}, cited, {})
+        assert any(i.kind == "chatbot_artifact" for i in said)
+        product = "Neo4j launched Context Engine as an AI knowledge layer."
+        assert not check_publication({"r": product}, cited, {})
         assert ("single_origin_corroboration", True) in kinds
         assert ("unarchived_citation", False) in kinds
         assert (
@@ -195,6 +199,10 @@ class TestPublish:
 
         def fake_write(self: Any, prompt: str) -> str:
             calls.append(self.stage_name)
+            if self.stage_name == "entities":  # extract, then merge decisions
+                if prompt.count("\n1. Codex |"):
+                    return '{"categories": {"Agents": [1]}}'
+                return '{"entities": [{"name": "Codex", "category": "x", "what": "coding agent", "sources": [1]}]}'
             if self.stage_name == "report_body":
                 assert (
                     "Codex caches web search results by default" in prompt
@@ -218,11 +226,22 @@ class TestPublish:
             effective_models=None,
             run_id="r1",
         )
-        assert calls[0] == "report_body" and set(calls[1:]) == {
+        writers = [c for c in calls if c != "entities"]
+        assert writers[0] == "report_body" and set(writers[1:]) == {
             "report_lead",
             "article",
         }
         md = result.report_markdown
+        assert (
+            md.index("## Gemini")
+            < md.index("## Landscape: 1 named")
+            < md.index("## What the sources")
+        )
+        assert "| Codex | coding agent | [1] |" in md
+        full = (tmp_path / "landscape.md").read_text(encoding="utf-8")
+        assert "| Codex | coding agent | [1](https://a.example/cache) |" in full
+        assert "[full landscape](landscape.md)" in md
+        assert result.summary()["landscape"]["named_in_narrative"] == 1
         assert (
             md.index("## TL;DR") < md.index("## In brief") < md.index("## Codex caches")
         )

@@ -23,8 +23,12 @@ from researchkit.urls import canonical_url, host_of, origin_key
 _ANCHOR_GROUP = re.compile(r"\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\]")
 _MD_LINK = re.compile(r"\[([^\]\n]{1,200})\]\((https?://[^\s)]+)\)")
 _BARE_URL = re.compile(r"(?<![(\[<])\bhttps?://[^\s)\]>\"']+")
+# "as an AI" only where a model speaks of itself: "launched X as an AI
+# knowledge layer" is a product description (ontology run, 2026-11-28).
 _ARTIFACTS = re.compile(
-    r"\b(certainly!? here(?:'s| is)|as an ai\b|i hope this helps|"
+    r"\b(certainly!? here(?:'s| is)|"
+    r"as an ai(?:\s+(?:language\s+model|assistant|model|chatbot)\b|,\s*i\b)|"
+    r"i hope this helps|"
     r"here(?:'s| is) (?:the|your) (?:report|article|overview)|let me know if)",
     re.I,
 )

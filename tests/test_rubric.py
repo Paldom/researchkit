@@ -27,6 +27,10 @@ def test_missing_or_malformed_verdicts_fail_closed() -> None:
     assert verdicts["open_questions"]["why"] == "no verdict from the judge"
     assert set(verdicts) == {rid for rid, _ in rubric.RUBRIC}
     assert not any(v["pass"] for v in rubric.parse_verdicts("garbage").values())
+    # A model that answers, says "wait" and answers again still has an answer
+    # (the greedy {.*} match spanned both objects and failed the whole call).
+    twice = '{"drop": [1]}\n\nWait, row 2 as well; corrected:\n\n{"drop": [1, 2]}'
+    assert rubric.first_json_object(twice) == {"drop": [1]}
 
 
 def test_service_score_writes_rubric_json(

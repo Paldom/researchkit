@@ -24,7 +24,7 @@ import logging
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -35,6 +35,15 @@ from researchkit.citations import (
     extract_claims,
     native_spans,
     renumber,
+)
+from researchkit.entities import (
+    LANDSCAPE_FILE,
+    REPORT_TOP,
+    Entity,
+    build_ledger,
+    insert_landscape,
+    landscape_markdown,
+    named_in,
 )
 from researchkit.evidence import (
     Evidence,
@@ -52,6 +61,7 @@ from researchkit.prompts import (
     get_report_lead_system_prompt,
     get_report_lead_user_prompt,
 )
+from researchkit.safe_io import atomic_write_text
 from researchkit.urls import canonical_url
 
 if TYPE_CHECKING:
@@ -105,8 +115,10 @@ class Publication:
     claims: list[dict[str, Any]] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
     errors: dict[str, str] = field(default_factory=dict)
-    # /deslop + /illustrate pass on the article (article_finish).
+    # /deslop + figure pass on the article (article_finish).
     finishing: dict[str, Any] = field(default_factory=dict)
+    # The entity ledger behind the Landscape section (entities.py).
+    landscape: dict[str, Any] = field(default_factory=dict)
 
     @property
     def hard_issues(self) -> list[Issue]:
@@ -122,6 +134,7 @@ class Publication:
             "advisories": sum(1 for i in self.issues if not i.hard),
             "errors": self.errors,
             "article_finishing": self.finishing,
+            "landscape": self.landscape,
             "lead_written": self.lead is not None,
             "body_written": self.body is not None,
         }
@@ -278,6 +291,29 @@ def _run_parallel(jobs: dict[str, Callable[[], str | None]]) -> dict[str, str | 
         return out
 
 
+def _ledger(
+    topic: str,
+    evidence: Evidence,
+    provider_texts: list[str],
+    model: str,
+    budget: float,
+) -> tuple[list[Entity], list[str], str | None]:
+    """The entity ledger (entities, unverified names), or an empty one and
+    the reason; never raises."""
+
+    def write(system: str, user: str) -> str | None:
+        return _Writer(system, model=model, max_budget=budget, stage="entities").write(
+            user
+        )
+
+    try:
+        return *build_ledger(
+            topic, evidence, write, provider_texts=provider_texts
+        ), None
+    except Exception as e:
+        return [], [], str(e)[:300]
+
+
 def publish(
     *,
     topic: str,
@@ -320,8 +356,20 @@ def publish(
     emit(
         {
             "stage": "report_body",
-            "message": f"Writing report body ({len(sections)} sections)",
+            "message": f"Writing report body ({len(sections)} sections)"
+            " and the entity ledger",
         }
+    )
+    # The ledger reads only the archive, so it runs beside the body writer.
+    ledger_pool = ThreadPoolExecutor(max_workers=1)
+    ledger_job = ledger_pool.submit(
+        contextvars.copy_context().run,
+        _ledger,
+        topic,
+        evidence,
+        [r.raw_text for r in bundle.provider_results if r.is_success],
+        model,
+        budget,
     )
     body_writer = _Writer(
         get_report_body_system_prompt(),
@@ -350,6 +398,23 @@ def publish(
         body_written = False
     else:
         body_written = True
+    entities, unverified, ledger_error = ledger_job.result()
+    ledger_pool.shutdown()
+    if ledger_error:
+        errors["landscape"] = ledger_error
+    narrative_names = named_in(body, entities)
+    if body_written:
+        body = insert_landscape(
+            body, landscape_markdown(entities, unverified, top=REPORT_TOP)
+        )
+    if project_dir is not None:  # the complete ledger, or no stale one
+        full = landscape_markdown(
+            entities, unverified, urls={s.n: s.url for s in evidence.sources}
+        )
+        if full:
+            atomic_write_text(project_dir / LANDSCAPE_FILE, full + "\n")
+        else:
+            (project_dir / LANDSCAPE_FILE).unlink(missing_ok=True)
     emit(
         {
             "stage": "report_body_done",
@@ -397,7 +462,9 @@ def publish(
             report_text,
             _sources_md(cited.sources),
             "---\n\nDetail: [cross-source analysis](evidence.md) · "
-            "[per-provider summaries](providers.md) · raw provider output in `result.json`.",
+            "[per-provider summaries](providers.md) · "
+            + (f"[full landscape]({LANDSCAPE_FILE}) · " if entities else "")
+            + "raw provider output in `result.json`.",
         ]
     )
     archive_text: dict[str, str] = {}
@@ -456,4 +523,9 @@ def publish(
         issues=issues,
         errors=errors,
         finishing=finishing,
+        landscape={
+            "entities": [asdict(e) for e in entities],
+            "unverified": unverified,
+            "named_in_narrative": narrative_names,
+        },
     )

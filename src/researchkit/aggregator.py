@@ -121,6 +121,18 @@ class InsightBundle:
 # in the plugin registry — see researchkit.plugins_builtin for the defaults.
 
 
+# The second (gap-fill) pass: the slots it may use, in order, and how many
+# tabulated names make a topic a field worth a second pass.
+# ponytail: only the slots that answer in minutes; the Codex and Claude
+# research slots take 20-55 min per call, so a second pass on them would
+# double a run. Add them here if depth ever matters more than the wait.
+GAP_FILL_SLOTS = ("grok", "kimi", "gemini")
+GAP_FILL_MIN_ENTITIES = 8
+# The pass runs beside the meta-summary (7.5 min on the run that measured
+# it); past this ceiling a slot is cut and what it streamed so far is kept.
+GAP_FILL_TIMEOUT_S = 600.0
+
+
 class InsightAggregator:
     """
     Aggregates social insights from multiple providers concurrently.
@@ -198,6 +210,7 @@ class InsightAggregator:
         self,
         name: str,
         keywords: list[str] | None = None,
+        sources: set[str] | None = None,
     ) -> BaseProvider:
         """Create a provider through its registered spec (builtin or plugin)."""
         spec = self.registry.providers.get(name)
@@ -218,7 +231,7 @@ class InsightAggregator:
             }
         ctx = ProviderContext(
             model=model,
-            sources=frozenset(self.sources),
+            sources=frozenset(sources or self.sources),
             keywords=tuple(keywords or ()),
             options=options,
         )
@@ -606,6 +619,141 @@ class InsightAggregator:
         merged = {**resumed, **results_by_name}
         return [merged[name] for name in requested if name in merged]
 
+    async def _gap_fill(
+        self,
+        topic: str,
+        days: int,
+        results: dict[str, ProviderResult],
+        progress: ProgressCallback | None,
+    ) -> Callable[[], None]:
+        """One more web pass for the names the first pass missed.
+
+        A first pass that tabulated ``GAP_FILL_MIN_ENTITIES`` or more names has
+        a field in front of it, and a field has a long tail no single pass
+        reaches (ontology run, 2026-11-04: 23 of 84 known tools surfaced). The
+        fast harness slots that answered get the merged name list and are asked
+        only for what it lacks. Never raises, and never runs an API-billed
+        slot twice.
+
+        Returns the step that joins each answer and its sources to that slot's
+        first result. The caller applies it once nothing is reading the first
+        results any more: this pass runs beside the meta-summary, which needs
+        the findings, not the name tables.
+        """
+        from researchkit.entities import table_entities
+        from researchkit.prompts import GAP_FILL_LENSES, gap_fill_scope
+        from researchkit.providers.base import cli_timeout_cap
+
+        names: dict[str, str] = {}
+        found: dict[str, list[str]] = {}  # the slots' own category -> names
+        labels: dict[str, str] = {}
+        for r in results.values():
+            for name, category, *_ in (
+                table_entities(r.raw_text) if r.is_success else []
+            ):
+                if name.lower() in names:
+                    continue
+                names[name.lower()] = name
+                label = labels.setdefault(category.lower(), category or "Uncategorised")
+                found.setdefault(label, []).append(name)
+        if len(names) < GAP_FILL_MIN_ENTITIES:
+            return lambda: None
+        found = dict(sorted(found.items(), key=lambda c: -len(c[1])))
+        picks: list[tuple[str, BaseProvider]] = []
+        for name in GAP_FILL_SLOTS:
+            first = results.get(name)
+            if first is None or not first.is_success or "gap_fill" in first.meta:
+                continue
+            try:
+                provider = self._create_provider(name, sources={"web"})
+            except Exception:
+                continue
+            pool = str(getattr(provider, "quota_pool", f"{name}-api"))
+            if pool.endswith("-api") or exhausted_reason(pool):
+                continue  # subscriptions only: a second pass never doubles a bill
+            picks.append((name, provider))
+        if not picks:
+            return lambda: None
+        message = (
+            f"Second pass on {', '.join(n for n, _ in picks)}: "
+            f"{len(names)} names found, asking for the ones missing"
+        )
+        logger.info(message, extra={"stage": "gap_fill_start"})
+        if progress:
+            progress({"stage": "gap_fill_start", "message": message})
+
+        async def one(k: int) -> ProviderResult:
+            name, provider = picks[k]
+            # Each slot takes its own slice of the field (all of them when it
+            # is the only slot); to_thread copies this context.
+            lenses = GAP_FILL_LENSES[k :: len(picks)]
+            try:
+                with gap_fill_scope(found, lenses), cli_timeout_cap(GAP_FILL_TIMEOUT_S):
+                    return await asyncio.to_thread(provider.fetch_insights, topic, days)
+            except Exception as e:
+                return ProviderResult(
+                    provider=name, model="unknown", raw_text="", error=str(e)
+                )
+
+        answers = await asyncio.gather(*(one(k) for k in range(len(picks))))
+
+        def join() -> None:
+            for (name, provider), gap in zip(picks, answers, strict=True):
+                self._join_gap_fill(results[name], provider, gap, names)
+            if progress:
+                total = sum(
+                    r.meta.get("gap_fill", {}).get("new", 0) for r in results.values()
+                )
+                progress(
+                    {
+                        "stage": "gap_fill_done",
+                        "message": f"Second pass added {total} names",
+                    }
+                )
+
+        return join
+
+    def _join_gap_fill(
+        self,
+        first: ProviderResult,
+        provider: BaseProvider,
+        gap: ProviderResult,
+        names: dict[str, str],
+    ) -> None:
+        """Append one slot's second-pass answer and sources to its first result."""
+        from researchkit.entities import table_entities
+
+        name = first.provider
+        note_failure(str(getattr(provider, "quota_pool", "")), gap.error)
+        new = [
+            row[0]
+            for row in table_entities(gap.raw_text)
+            if row[0].lower() not in names
+        ]
+        first.meta["gap_fill"] = {
+            "known": len(names),
+            "new": len(new),
+            # A slot cut at the deadline with nothing streamed has no error
+            # text; say so rather than record a clean pass that found nothing.
+            "error": gap.error or (None if gap.raw_text else "empty answer"),
+        }
+        if gap.is_success:
+            first.raw_text += (
+                "\n\n## Second pass: names the first pass missed\n\n" + gap.raw_text
+            )
+            known_urls = {s.url for s in first.sources}
+            first.sources += [s for s in gap.sources if s.url not in known_urls]
+        if self.partial_sink:
+            try:
+                self.partial_sink(first)
+            except Exception as e:  # bookkeeping never kills a paid run
+                logger.warning(f"Could not persist gap-fill for {name}: {e}")
+        logger.info(
+            f"Second pass {name}: {len(new)} new names"
+            + (f" (failed: {gap.error[:120]})" if gap.error else ""),
+            extra={"stage": "gap_fill_done", "provider": name},
+        )
+
     def _load_user_link_contents(
         self,
         user_url_sources: Sequence[UserUrlSource],
@@ -881,6 +1029,14 @@ class InsightAggregator:
             ),
             name="meta_summary",
         )
+        # The second pass looks for names, which the summary does not use, so
+        # the two overlap (12 and 7.5 min in sequence on the ontology run).
+        gap_task = asyncio.create_task(
+            self._gap_fill(
+                topic, days, {r.provider: r for r in provider_results}, progress
+            ),
+            name="gap_fill",
+        )
 
         individual_summaries: dict[str, str] = {}
         successful_results = [r for r in provider_results if r.is_success]
@@ -922,7 +1078,15 @@ class InsightAggregator:
                     )
                     # Fallback: provider self-summarization failed, error is logged
 
-        meta_summary = await meta_task
+        try:
+            meta_summary = await meta_task
+        except BaseException:
+            gap_task.cancel()
+            raise
+        try:
+            (await gap_task)()  # join the second-pass answers to the results
+        except Exception as e:  # a failed second pass never costs the run
+            logger.warning(f"Second pass failed: {e}", extra={"stage": "gap_fill"})
 
         logger.info(
             "Summarization complete",

@@ -11,8 +11,6 @@ different versions are not comparable.
 
 from __future__ import annotations
 
-import json
-import re
 from typing import Any
 
 RUBRIC_VERSION = 1
@@ -84,13 +82,12 @@ def judge_system_prompt() -> str:
 
 
 def first_json_object(text: str) -> dict[str, Any]:
-    """The outermost ``{…}`` in a judge's answer, or ``{}`` (fail closed)."""
-    match = re.search(r"\{.*\}", text or "", flags=re.S)
-    try:
-        raw = json.loads(match.group(0)) if match else {}
-    except ValueError:
-        return {}
-    return raw if isinstance(raw, dict) else {}
+    """The first complete JSON object in a model's answer, or ``{}`` (fail
+    closed). Prose, fences and a second object after it (a model that says
+    "wait" and writes a corrected one) are tolerated."""
+    from researchkit.utils import extract_json_object
+
+    return extract_json_object(text) or {}
 
 
 def parse_verdicts(text: str) -> dict[str, dict[str, Any]]:

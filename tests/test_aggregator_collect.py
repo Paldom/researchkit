@@ -213,3 +213,111 @@ def test_exhausted_pool_is_skipped_and_quota_is_recorded() -> None:
     assert calls == ["openai"]  # not called again
     assert results[0].slot_state == "quota"
     assert "skipped" in (results[0].error or "")
+
+
+def _entity_table(names: list[str]) -> str:
+    rows = "".join(f"| {n} | tools | a tool | https://x/{n} |\n" for n in names)
+    return (
+        "## Entities mentioned\n| Entity | Category | What it is | URL |\n"
+        f"|---|---|---|---|\n{rows}"
+    )
+
+
+def test_gap_fill_asks_fast_harness_slots_for_the_missing_names() -> None:
+    """A first pass that tabulated a field triggers one more web pass on the
+    subscription slots, with the found names in the prompt; its answer and
+    sources join the first result. An API-billed slot is never run twice."""
+    from researchkit.prompts import get_web_system_prompt, get_web_user_prompt
+    from researchkit.providers.base import cli_harness_timeout
+
+    prompts: list[tuple[str, str]] = []
+    second_pass_calls: list[tuple[str, float]] = []
+
+    class _Field(_StubProvider):
+        def __init__(self, name: str, pool: str) -> None:
+            super().__init__(name, "ok")
+            self.quota_pool = pool
+
+        def fetch_insights(self, topic: str, days: int) -> ProviderResult:
+            prompt = get_web_user_prompt(topic, days)
+            prompts.append((self._name, prompt))
+            second = "Second pass" in prompt
+            if second:
+                second_pass_calls.append(
+                    (get_web_system_prompt(days), cli_harness_timeout())
+                )
+            names = ["Virtuoso", "Tool1"] if second else [f"Tool{i}" for i in range(8)]
+            return ProviderResult(
+                provider=self._name,
+                model="stub",
+                raw_text=_entity_table(names),
+                sources=[
+                    Source(url=f"https://x/{n}", source_type=SourceType.WEB)
+                    for n in names[:2]
+                ],
+            )
+
+    stubs = {"grok": _Field("grok", "grokcli"), "kimi": _Field("kimi", "kimi-api")}
+    created: list[tuple[str, set[str] | None]] = []
+
+    def create(
+        name: str, keywords: object = None, sources: set[str] | None = None
+    ) -> _Field:
+        created.append((name, sources))
+        return stubs[name]
+
+    seen_by_summary: list[str] = []
+
+    class _Summary:
+        model = "stub"
+
+        def create_meta_summary(
+            self, topic: str, days: int, results: list[ProviderResult]
+        ) -> str:
+            seen_by_summary.extend(r.raw_text for r in results)
+            return "meta"
+
+    agg = InsightAggregator(summarizer=_Summary(), site_research_enabled=False)  # type: ignore[arg-type]
+    agg._create_provider = create  # type: ignore[assignment]
+    bundle = agg.collect_and_summarize_sync("Ontology", 180, ["kimi", "grok"])
+    kimi, grok = bundle.provider_results
+
+    # The second pass runs beside the summary and joins the results after it.
+    assert not any("Virtuoso" in text for text in seen_by_summary)
+    assert grok.meta["gap_fill"] == {"known": 8, "new": 1, "error": None}
+    assert (
+        "names the first pass missed" in grok.raw_text and "Virtuoso" in grok.raw_text
+    )
+    assert [s.url for s in grok.sources] == [
+        "https://x/Tool0",
+        "https://x/Tool1",
+        "https://x/Virtuoso",
+    ]
+    assert "gap_fill" not in kimi.meta  # API-billed: one pass only
+    second = [p for _, p in prompts if "Second pass" in p]
+    assert len(second) == 1 and "- tools (8): Tool0, Tool1, Tool2" in second[0]
+    # The only slot takes every slice of the field, an inventory-only system
+    # prompt (not the news-shaped one), and a deadline.
+    assert "enterprise suites" in second[0] and "older desktop" in second[0]
+    system, timeout = second_pass_calls[0]
+    assert "Key Findings" not in system and "inventory" in system
+    assert timeout == 600.0
+    assert ("grok", {"web"}) in created
+    assert "Second pass" not in get_web_user_prompt("Ontology", 180)  # scope ended
+    assert "Key Findings" in get_web_system_prompt(180)
+    assert cli_harness_timeout() > 600.0
+
+
+def test_no_gap_fill_without_a_field() -> None:
+    class _Summary:
+        model = "stub"
+
+        def create_meta_summary(self, *args: object) -> str:
+            return "meta"
+
+    agg = InsightAggregator(summarizer=_Summary(), site_research_enabled=False)  # type: ignore[arg-type]
+    agg._create_provider = lambda name, keywords=None, sources=None: _StubProvider(  # type: ignore[assignment]
+        name, "ok"
+    )
+    bundle = agg.collect_and_summarize_sync("a narrow question", 7, ["grok"])
+    assert "gap_fill" not in bundle.provider_results[0].meta

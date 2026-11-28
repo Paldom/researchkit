@@ -40,10 +40,22 @@ Every live run spends. Test with the smallest thing that proves the change:
   re-runs only those three on frozen research (no provider calls), which is
   the cheap way to test a writing change. The brain that follows is free
   (stdlib brainkit).
-- **Then the article is finished with `/deslop` and `/illustrate`**: two more
-  Claude Code sessions (subscription), after `npx skills update` checks both
-  skill families for new versions. `RESEARCHKIT_ARTICLE_FINISH=0` turns the
-  pass off for a smoke test.
+- **A field gets a second search pass**: when the first pass tabulates 8 or
+  more named tools, the fast harness slots (grok, kimi, gemini) run one more
+  web call each for the names still missing, beside the meta-summary, cut at
+  `GAP_FILL_TIMEOUT_S` (10 minutes). Subscription slots only; an API-billed
+  slot is never run twice.
+- **The body writer runs beside the entity ledger**: Claude Code calls
+  (subscription, about one per 15,000 words of archive plus one) list every
+  named tool, vendor and standard in the archived sources for the report's
+  Landscape section and `landscape.md` (71 calls, 6 at a time, about 6 minutes
+  on a 546-page archive).
+- **Then the article is finished with `/deslop` and a figure**: `/deslop` is
+  one Claude Code session (after `npx skills update` checks the noslop skills
+  for new versions); the figure is two `claude-fable-5-2` sessions at `xhigh`
+  effort (an HTML draft, then a review of its render), screenshotted to PNG by
+  headless Chrome. `RESEARCHKIT_ARTICLE_FINISH=0` turns the pass off for a
+  smoke test.
 - **Never boost to smoke-test.** `--boost` and `explore` fan out into many
   sub-runs and multiply cost by the fan-out. They are for real research, not
   verification.
@@ -70,13 +82,15 @@ Every live run spends. Test with the smallest thing that proves the change:
 
 ## Updating model pins
 
-Model ids drift; two places own them:
+Model ids drift; three places own them:
 
 - **Harness preset** (`advise`/`council`/`explore`, UI "harness only"): the
   `harness:` block in `models.yaml` — research slots, summarizer/improver,
   council members and boss.
 - **Flagship set** (`advise --max`, `advise-session --max`, the advise-max
   skill): `MAX_EFFORT_HARNESSES` in `src/researchkit/cli.py`.
+- **Article figure**: `ILLUSTRATION_MODEL` / `ILLUSTRATION_EFFORT` in
+  `src/researchkit/article_finish.py`.
 
 Steps:
 
