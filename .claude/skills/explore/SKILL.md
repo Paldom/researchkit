@@ -57,7 +57,7 @@ harness path trades breadth for depth (agents that actually read pages).
    says "super-summary unavailable", the sub-reports still stand.
 
 Defaults come from the `harness` preset in `models.yaml` (providers
-codex:gpt-6.1-sol / agy:gemini-3.8-flash-high / grokcli:grok-4.7 /
+codex:gpt-6.2-sol / agy:gemini-4-hydrogen-high / grokcli:grok-4.7 /
 kimicli:kimi-code/k3 / claude:claude-opus-5-5; site research off to keep
 the run zero-key). The preset is `harness_only`: a run whose LLM steps would
 bill an API is refused before it spends, and Claude only ever runs on the

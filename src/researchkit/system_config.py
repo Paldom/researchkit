@@ -59,9 +59,9 @@ _EMBEDDED_DEFAULT_CONFIG: dict[str, Any] = {
 # may use CLI-backed model specs ("codex:<m>", "agy:<m>") or plain API model ids.
 DEFAULT_COUNCIL_MEMBERS = [
     "claude:claude-opus-5-5",
-    "codex:gpt-6-astra",
+    "codex:gpt-6.2-astra",
     # `agy models` lists ids; the thinking level is baked into the id.
-    "agy:gemini-3.8-flash-high",
+    "agy:gemini-4-hydrogen-high",
 ]
 DEFAULT_COUNCIL_BOSS = "claude:claude-opus-5-5"
 DEFAULT_BOOST_MAX_SUBPROJECTS = 5

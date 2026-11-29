@@ -16,7 +16,7 @@ presets:
     site_research: null # true/false run default; null = on
     models:
       openai: gpt-5.4-mini # provider slots — one per provider
-      gemini: agy:gemini-3.8-flash-high
+      gemini: agy:gemini-4-hydrogen-high
       grok: grokcli:grok-4.7
       claude: claude:claude-sonnet-5-5
       kimi: kimicli:kimi-code/k3
@@ -28,7 +28,7 @@ presets:
     tavily_search_depth: fast # basic | advanced | fast | ultra-fast
     claude_max_budget: 5.0 # USD cap per Claude CLI call
     council: # boost/advise/council members
-      members: [claude:claude-opus-5-5@xhigh, codex:gpt-6.1-sol]
+      members: [claude:claude-opus-5-5@xhigh, codex:gpt-6.2-sol]
       boss: claude:claude-opus-5-5
     boost:
       enabled: false # `--boost`/`explore` force it per run
@@ -44,8 +44,8 @@ spec** that routes the step through a logged-in coding-agent CLI
 | Spec                | Backend                      | Auth                | Example                                                     |
 | ------------------- | ---------------------------- | ------------------- | ----------------------------------------------------------- |
 | plain id            | provider API                 | API key from `.env` | `gpt-5.4-mini`, `grok-4.6`                                  |
-| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.1-sol`                                         |
-| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-3.8-flash-high` (`agy models` lists ids)        |
+| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.2-sol`                                         |
+| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)       |
 | `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)                |
 | `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3`, `kimicli:kimi-code/kimi-for-coding` |
 | `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-5`                   |
@@ -67,7 +67,7 @@ Rules:
   Claude Code would still bill an API, e.g. through an `apiKeyHelper` in
   its settings. `result.json` records the slot as `claude:<model>`.
 - **`@<effort>` suffix** (council members and the boss): per-member
-  reasoning effort where the CLI supports it — `codex:gpt-6.1-sol@xhigh`,
+  reasoning effort where the CLI supports it — `codex:gpt-6.2-sol@xhigh`,
   `claude:claude-opus-5-5@xhigh`, `grokcli:grok-4.7@xhigh`. Antigravity bakes
   effort into the model id (`-high`/`-medium`/`-low`); Kimi Code takes it
   from its own config.toml `[thinking]`.
@@ -79,7 +79,7 @@ Rules:
   connector only summarizes fetched transcripts (native video understanding
   needs the Gemini API).
 - The **`github`** slot names the model behind its github.com-restricted
-  web search (OpenAI Responses API). A CLI spec there (`codex:gpt-6.1-sol`)
+  web search (OpenAI Responses API). A CLI spec there (`codex:gpt-6.2-sol`)
   runs the provider subscription-only instead: GitHub REST search plus
   analysis on that harness, with the API-only web-search phase skipped.
 - Keys `models:` doesn't recognize as built-in slots become **plugin model

@@ -456,8 +456,8 @@ class TestHarnessPreset:
         em = SystemConfigManager().resolve_effective_models("harness")
         assert em.council_members == [
             "claude:claude-opus-5-5@xhigh",
-            "codex:gpt-6.1-sol@xhigh",
-            "agy:gemini-3.8-flash-high",
+            "codex:gpt-6.2-sol@xhigh",
+            "agy:gemini-4-hydrogen-high",
             "grokcli:grok-4.7",
             "kimicli:kimi-code/k3",
         ]
@@ -578,7 +578,7 @@ class TestSlotCliRouting:
 
         imp = PromptImprover.from_system_config(HarnessMgr())  # type: ignore[arg-type]
         assert imp.provider == "cli"
-        assert imp.model == "codex:gpt-6.1-sol"
+        assert imp.model == "codex:gpt-6.2-sol"
 
     def test_keyword_synthesizer_cli_spec(
         self, monkeypatch: pytest.MonkeyPatch
