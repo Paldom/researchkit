@@ -942,7 +942,13 @@ class SocialResearchService:
         emit: Callable[[dict[str, Any]], None] = progress or (lambda evt: None)
         if not (project.path / "materials" / "index.json").is_file():
             emit({"stage": "materials_start", "message": "Archiving cited sources"})
-            download_materials(project, result=result)
+            manifest = download_materials(project, result=result)
+            # The status below reads this: a run whose archive failed stays
+            # "no cited source could be archived" unless the new one counts.
+            result["materials"] = {
+                "fetched": manifest.get("fetched", 0),
+                "total_cited": manifest.get("total_cited", 0),
+            }
         bundle = InsightBundle(
             topic=str(result.get("topic") or project.config.topic),
             keywords=list(result.get("keywords") or []),
@@ -989,6 +995,10 @@ class SocialResearchService:
             claims=publication.claims,
         )
         project.save_results(result, publication.report_markdown)
+        if status["status"] != "failed":
+            # The brain's report sections and landscape pages mirror the
+            # report just rewritten; rebuilding it is free (no model calls).
+            self._build_own_brain(project, progress)
         return ResearchArtifacts(
             run_id=str(result.get("run_id") or project.name),
             bundle=bundle,

@@ -429,14 +429,26 @@ def safe_fetch(
                 total = 0
                 chunks: list[bytes] = []
                 truncated = False
-                for chunk in resp.iter_content(8192):
-                    if not chunk:
-                        continue
-                    chunks.append(chunk)
-                    total += len(chunk)
-                    if total >= max_bytes:
-                        truncated = True
-                        break
+                try:
+                    for chunk in resp.iter_content(8192):
+                        if not chunk:
+                            continue
+                        chunks.append(chunk)
+                        total += len(chunk)
+                        if total >= max_bytes:
+                            truncated = True
+                            break
+                except requests.RequestException as e:
+                    # A server that answers and then stalls mid-body raises
+                    # here, not in get(): one such page (www.loc.gov,
+                    # 2026-11-29) took a whole archive down with it.
+                    return FetchResult(
+                        url,
+                        current,
+                        status=resp.status_code,
+                        content_type=ctype,
+                        error=type(e).__name__,
+                    )
                 raw = b"".join(chunks)[:max_bytes]
                 return FetchResult(
                     url,

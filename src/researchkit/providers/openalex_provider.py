@@ -28,11 +28,12 @@ from researchkit.providers.base import (
     Source,
     SourceType,
 )
-from researchkit.queries import keyword_query
+from researchkit.queries import fan_out, merged, search_queries
 
 OPENALEX_API_URL = "https://api.openalex.org/works"
 
 _MAX_RESULTS = 15
+_POLITE_DELAY_S = 1.0  # between the run's queries; bursts get a 429
 # ponytail: count-based relevance gate — OpenAlex relevance_score has no
 # absolute scale, so "fewer than N matching works" is the honest signal;
 # upgrade to score-ratio gating if false positives show up in practice.
@@ -61,18 +62,29 @@ class OpenAlexProvider(BaseProvider):
         self,
         sources: set[str] | None = None,
         model: str | None = None,
+        keywords: list[str] | None = None,
     ) -> None:
         """Initialize the OpenAlex provider (keyless; no api_key parameter)."""
         self.sources = sources or {"social", "web"}
+        self.keywords = keywords or []
         if model:
             self.model_name = model
 
     def _search(self, topic: str, days: int) -> list[dict[str, Any]]:
-        """Query OpenAlex works for the topic within a widened window."""
+        """Works for each of the run's queries, merged in relevance order."""
+        batches = fan_out(
+            search_queries(topic, self.keywords),
+            lambda query: self._search_one(query, days),
+            pause=_POLITE_DELAY_S,
+        )
+        return merged(batches, "id", limit=2 * _MAX_RESULTS)
+
+    def _search_one(self, query: str, days: int) -> list[dict[str, Any]]:
+        """Query OpenAlex works within a widened window."""
         window = max(days, _MIN_WINDOW_DAYS)
         since = (dt.date.today() - dt.timedelta(days=window)).isoformat()
         params: dict[str, Any] = {
-            "search": keyword_query(topic),
+            "search": query,
             "filter": f"from_publication_date:{since}",
             "sort": "relevance_score:desc",
             "per-page": _MAX_RESULTS,

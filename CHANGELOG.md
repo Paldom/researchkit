@@ -7,7 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Field coverage.** Search passes end with an uncapped "Entities mentioned"
+  table and a "Not covered" list; a field gets a second pass on the fast
+  subscription slots, each in its own slice, starting from what the first
+  pass said it missed; an entity ledger reads every archived page and code
+  renders the Landscape section (`report.md` holds the ten most-cited per
+  category, `landscape.md` all of them). On the topic "Ontology" the report
+  went from 8 to 59 of 84 tools its owner knew of, 70 with `landscape.md`.
+- **Seed queries and multi-query keyword sources.** Hacker News, arXiv,
+  OpenAlex and Stack Exchange search one short query per phrase, paced and
+  merged; with no `--keywords`, one improver-model call writes the phrases
+  first. A short topic stays its own first query.
+- **Dates.** Search prompts carry today's date and ask for the date or version
+  of each fact; the archive records the publication date a page declares in its
+  markup, and the Sources list and the writers see it.
+- **Claude research slot keeps a cut-off run's work.** The call streams its
+  events; a run cut off after real work (a dropped connection, the deadline,
+  the budget cap) is finished from its notes by one tool-less call, and its
+  pages are kept. Before, a dropped connection lost 43 searches.
+- **Article figure** as HTML from the top Claude model at `xhigh`, rendered to
+  PNG by headless Chrome.
+- `researchkit republish` recounts a re-fetched archive and rebuilds the
+  project's brain.
+
+### Changed
+
+- Harness pins: Codex `gpt-6.2-sol` (research, summaries) and `gpt-6.2-astra`
+  (flagship), Claude Code flagship `claude-fable-5-2`, Antigravity
+  `gemini-4-hydrogen-high` in the `harness` preset and `-xhigh` in the flagship
+  set (`harness-fast` stays on `gemini-3.8-flash-high` until its speed is
+  measured).
+
 ### Fixed
+
+- **One page could cost the whole archive.** A server that answered and then
+  stalled mid-body raised out of the fetch; the manifest was never written and
+  the run had no evidence. The read is now caught, and a failing page fails
+  alone.
+- The chatbot-artifact check fired on "launched X as an AI knowledge layer"
+  and on quoted phrases.
 
 - **Boosted runs showed no link analytics** in the web UI's Links tab or
   `researchkit links`. A boosted parent's `result.json` holds only the

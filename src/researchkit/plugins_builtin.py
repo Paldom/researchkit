@@ -172,13 +172,17 @@ def _make_brave(ctx: ProviderContext) -> BaseProvider:
 def _make_openalex(ctx: ProviderContext) -> BaseProvider:
     from researchkit.providers.openalex_provider import OpenAlexProvider
 
-    return OpenAlexProvider(sources=_sources(ctx), model=ctx.model or None)
+    return OpenAlexProvider(
+        sources=_sources(ctx), model=ctx.model or None, keywords=list(ctx.keywords)
+    )
 
 
 def _make_hackernews(ctx: ProviderContext) -> BaseProvider:
     from researchkit.providers.hackernews_provider import HackerNewsProvider
 
-    return HackerNewsProvider(sources=_sources(ctx), model=ctx.model or None)
+    return HackerNewsProvider(
+        sources=_sources(ctx), model=ctx.model or None, keywords=list(ctx.keywords)
+    )
 
 
 def _make_skillsh(ctx: ProviderContext) -> BaseProvider:
@@ -195,7 +199,9 @@ def _make_skillsh(ctx: ProviderContext) -> BaseProvider:
 def _make_arxiv(ctx: ProviderContext) -> BaseProvider:
     from researchkit.providers.arxiv_provider import ArxivProvider
 
-    return ArxivProvider(sources=_sources(ctx), model=ctx.model or None)
+    return ArxivProvider(
+        sources=_sources(ctx), model=ctx.model or None, keywords=list(ctx.keywords)
+    )
 
 
 def _make_stackexchange(ctx: ProviderContext) -> BaseProvider:
@@ -205,6 +211,7 @@ def _make_stackexchange(ctx: ProviderContext) -> BaseProvider:
         sources=_sources(ctx),
         model=ctx.model or None,
         site=str(ctx.options.get("site", "stackoverflow")),
+        keywords=list(ctx.keywords),
     )
 
 

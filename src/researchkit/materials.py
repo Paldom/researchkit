@@ -21,6 +21,7 @@ import hashlib
 import html as html_lib
 import json
 import logging
+import re
 import shutil
 import threading
 import time
@@ -103,6 +104,8 @@ class MaterialEntry:
     providers: list[str] = field(default_factory=list)
     chars: int = 0
     http_status: int = 0
+    # YYYY-MM-DD the citation carried or the page declares in its markup.
+    published: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -289,6 +292,33 @@ def _main_content(html: str) -> str:
         logger.debug("trafilatura failed; using the stdlib extraction", exc_info=True)
         return ""
     return (text or "").strip()
+
+
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def page_published(html: str) -> str:
+    """The publication date a page declares in its markup (YYYY-MM-DD), or "".
+
+    Markup only: meta tags, ``<time>`` elements, JSON-LD. The extensive mode
+    also guesses from body text, and returned a date a sentence merely
+    mentioned; a wrong date is worse than none, because the writer treats the
+    newer of two sources as the current state.
+    """
+    lowered = html[:2048].lower()
+    if "<html" not in lowered and "<head" not in lowered and "<meta" not in lowered:
+        return ""  # plain text, JSON or markdown: no markup to declare a date
+    try:
+        import trafilatura
+
+        with _TRAFILATURA_LOCK:
+            meta = trafilatura.extract_metadata(html, extensive=False)
+    except Exception:  # a metadata crash must not cost the page
+        logger.debug("trafilatura metadata failed", exc_info=True)
+        return ""
+    found = str(getattr(meta, "date", "") or "")[:10]
+    today = dt.datetime.now(dt.UTC).date().isoformat()
+    return found if _ISO_DATE.fullmatch(found) and "1995" <= found <= today else ""
 
 
 _PDF_MAX_PAGES = 60
@@ -565,6 +595,7 @@ def _write_material(
     content_kind: str = "",
     final_url: str = "",
     title: str = "",
+    published: str = "",
 ) -> None:
     """Write one material file with the standard frontmatter.
 
@@ -583,8 +614,8 @@ def _write_material(
     }
     if content_kind:
         pairs["content_kind"] = content_kind
-    if ref.published:
-        pairs["published"] = ref.published
+    if published or ref.published:
+        pairs["published"] = published or ref.published
     # Content lineage for downstream knowledge tools (backlog rk+bk):
     # detects changed source content across re-downloads and gives
     # cross-run dedup a second key beyond the URL.
@@ -830,19 +861,40 @@ def download_materials(
             logger.info("materials: paywalled teaser for %s", ref.url)
             return
         title = _pick_title(ref.title, page_title, ref.url)
-        _write_material(path, ref, result, body=text, final_url=final_url, title=title)
+        # The citation's own date wins (an API's record of the item); else
+        # what the page declares.
+        published = ref.published[:10] or page_published(body)
+        _write_material(
+            path,
+            ref,
+            result,
+            body=text,
+            final_url=final_url,
+            title=title,
+            published=published,
+        )
         entry.status = "fetched"
         entry.origin = "http"
         entry.file = filename
         entry.final_url = final_url
         entry.title = title
         entry.chars = len(text)
+        entry.published = published
 
     # Each job owns its own entry and file, so the workers never share state;
     # the manifest below reads the entries only after every job has finished.
+    def _fetch_guarded(job: tuple[SourceRef, MaterialEntry, Path, str]) -> None:
+        # One page must never cost the archive: without the manifest the run
+        # has no evidence at all, whatever the other pages hold.
+        try:
+            _fetch_one(job)
+        except Exception as e:
+            job[1].status = "failed"
+            logger.warning("materials: %s failed: %s", job[0].url, e)
+
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for _ in pool.map(_fetch_one, pending):
-            pass  # re-raises a worker's exception (none expected past safe_fetch)
+        for _ in pool.map(_fetch_guarded, pending):
+            pass
 
     fetched = sum(1 for e in entries if e.status == "fetched")
     attempts = len(pending)  # network attempts — the limit bounds these, not successes

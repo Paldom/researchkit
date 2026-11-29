@@ -151,6 +151,32 @@ class KeywordSynthesizer:
         )
         return keywords
 
+    def seed(self, topic: str, days: int, count: int = 6) -> list[str]:
+        """Search-ready queries written from the topic alone.
+
+        For the keyword-driven sources (Hacker News, arXiv, OpenAlex, Stack
+        Exchange, skills.sh, GitHub) on a run with no user keywords: one query
+        cut from a sentence-long topic's wording finds nothing or the wrong
+        thing. Returns ``[]`` on failure; the caller falls back to that cut.
+        """
+        from researchkit.prompts import (
+            get_keyword_generation_system_prompt,
+            get_keyword_generation_user_prompt,
+        )
+
+        try:
+            response = self._complete(
+                system_prompt=get_keyword_generation_system_prompt(),
+                user_prompt=get_keyword_generation_user_prompt(topic, days, "", count),
+            )
+        except Exception as e:
+            logger.warning(
+                f"Seed queries failed, using the topic's own terms: {e}",
+                extra={"stage": "seed_queries_error"},
+            )
+            return []
+        return self._parse_keywords(response, count)
+
     # ------------------------------------------------------------------
     # Mode 2 — multi-provider keyword synthesis
     # ------------------------------------------------------------------

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -174,6 +175,43 @@ class TestSafeFetchResult:
                 pass
 
         monkeypatch.setattr(safe_io.requests, "Session", _Session)
+
+    def test_a_server_that_stalls_mid_body_is_an_error_not_a_crash(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The read can fail after get() returned; that must come back as a
+        result, or one page takes the whole archive down."""
+        import requests
+
+        import researchkit.safe_io as safe_io
+        from researchkit.safe_io import safe_fetch
+
+        monkeypatch.setattr(safe_io, "_host_is_public", lambda host: True)
+
+        class _Resp:
+            status_code, encoding = 200, "utf-8"
+            headers: ClassVar[dict[str, str]] = {"Content-Type": "text/html"}
+
+            def iter_content(self, n: int) -> object:
+                yield b"<html>"
+                raise requests.exceptions.ConnectionError("Read timed out.")
+
+            def close(self) -> None:
+                pass
+
+        class _Session:
+            trust_env = True
+
+            def get(self, url: str, **kw: object) -> _Resp:
+                return _Resp()
+
+            def close(self) -> None:
+                pass
+
+        monkeypatch.setattr(safe_io.requests, "Session", _Session)
+        result = safe_fetch("https://slow.example/page")
+        assert result.text is None and result.error == "ConnectionError"
+        assert result.status == 200
 
     def test_reports_status_type_and_truncation(
         self, monkeypatch: pytest.MonkeyPatch

@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from researchkit.queries import arxiv_query, key_terms, keyword_query
+from researchkit.queries import (
+    arxiv_query,
+    fan_out,
+    key_terms,
+    keyword_query,
+    merged,
+    search_queries,
+)
 
 
 def test_names_outrank_plain_words() -> None:
@@ -67,3 +74,65 @@ def test_queries_never_carry_wildcards(topic: str) -> None:
     q = keyword_query(topic)
     assert "?" not in q and "*" not in q and '"' not in q
     assert len(q.split()) <= 3
+
+
+def test_each_keyword_is_its_own_short_query() -> None:
+    """Three phrases joined into one query match nothing on an API that ANDs
+    its terms; each phrase is searched on its own, cut to its key terms."""
+    queries = search_queries(
+        "What are the best current methods for a deep-research pipeline today",
+        [
+            "search saturation stopping rule research agent",
+            "LLM-maintained wiki GraphRAG entity pages",
+            "Search Saturation stopping rule",  # same four terms: dropped
+        ],
+    )
+    assert queries == [
+        "search saturation stopping rule",
+        "LLM-maintained wiki GraphRAG entity",
+    ]
+    phrases = ["query planning agents", "citation chasing snowball", "recall estimate"]
+    assert search_queries("", phrases, max_queries=2) == phrases[:2]
+
+
+def test_a_short_topic_is_its_own_first_query() -> None:
+    """Seed queries add to a short topic's query; they do not replace it."""
+    assert search_queries(
+        "Ontology", ["OWL RDF SHACL modeling", "Palantir Foundry"]
+    ) == [
+        "Ontology",
+        "OWL RDF SHACL modeling",
+        "Palantir Foundry",
+    ]
+    # A sentence-long topic's own terms are noise once real queries exist.
+    brief = "Finding everything: query planning and source discovery for LLM research agents"
+    assert search_queries(brief, ["query planning agents"]) == ["query planning agents"]
+    assert search_queries(brief) == [keyword_query(brief)]
+
+
+def test_without_keywords_the_topic_terms_are_the_one_query() -> None:
+    assert search_queries("Best practices to build an MCP server") == [
+        keyword_query("Best practices to build an MCP server")
+    ]
+    assert search_queries("e.g. the and of") == []  # nothing searchable
+
+
+def test_merged_interleaves_and_dedupes() -> None:
+    a = [{"id": "1"}, {"id": "2"}, {"id": "3"}]
+    b = [{"id": "2"}, {"id": "9"}, {"id": ""}]
+    assert [h["id"] for h in merged([a, b], "id", limit=3)] == ["1", "2", "9"]
+    assert merged([], "id", limit=5) == []
+
+
+def test_fan_out_survives_a_failed_query_and_reports_a_total_failure() -> None:
+    """One rate-limited query must not cost the source its other answers."""
+
+    def fetch(query: str) -> list[dict[str, str]]:
+        if query == "limited":
+            raise RuntimeError("429 Too Many Requests")
+        return [{"id": query}]
+
+    assert fan_out(["a", "limited", "b"], fetch) == [[{"id": "a"}], [{"id": "b"}]]
+    with pytest.raises(RuntimeError, match="429"):
+        fan_out(["limited", "limited"], fetch)
+    assert fan_out([], fetch) == []

@@ -188,3 +188,43 @@ def test_long_inventories_merge_in_batches(monkeypatch: pytest.MonkeyPatch) -> N
     tools = [e for e in ledger if e.kind != "instance"]
     assert {e.name for e in tools} == {"GraphDB", "Graphwise", "Protégé", "Stardog"}
     assert {e.category for e in tools} == {"Platforms"}
+
+
+def test_page_published_trusts_markup_not_body_text() -> None:
+    """A date a sentence mentions is not the page's date; a wrong date would
+    make the writer call an old source the current state."""
+    from researchkit.materials import page_published
+
+    declared = (
+        '<html><head><meta property="article:published_time" '
+        'content="2026-11-03T10:00:00Z"></head><body><p>Text.</p></body></html>'
+    )
+    mentioned = (
+        "<html><body><p>We met on March 4, 2021. Copyright 2019.</p></body></html>"
+    )
+    future = declared.replace("2026-11-03", "2099-01-01")
+    assert page_published(declared) == "2026-11-03"
+    assert page_published(mentioned) == ""
+    assert page_published(future) == ""
+    assert page_published("not html at all") == ""
+
+
+def test_dated_sources_reach_the_writer_and_the_source_list() -> None:
+    from researchkit.evidence import EvidenceSource
+    from researchkit.publish import _sources_md
+
+    listed = _sources_md(
+        [
+            EvidenceSource(
+                1,
+                "https://a.example/x",
+                "A",
+                status="fetched",
+                file="a.md",
+                published="2026-11-03",
+            ),
+            EvidenceSource(2, "https://b.example/y", "B"),
+        ]
+    )
+    assert "1. [A](https://a.example/x) · 2026-11-03" in listed
+    assert "2. [B](https://b.example/y) *(not archived)*" in listed

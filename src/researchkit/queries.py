@@ -16,6 +16,9 @@ formats them for its API.
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable
+from typing import Any
 
 # Function words plus research-question filler that never helps a lexical
 # index ("how do", "latest", "compare", "late 2026").
@@ -24,6 +27,10 @@ _STOPWORDS = frozenset(
         "a",
         "about",
         "above",
+        "e.g",
+        "i.e",
+        "etc",
+        "vs",
         "after",
         "again",
         "against",
@@ -423,3 +430,89 @@ def arxiv_query(topic: str, keywords: tuple[str, ...] | list[str] = ()) -> str:
     """arXiv ``search_query``: AND of ``all:`` terms (never one exact phrase)."""
     terms = keyword_query(topic, keywords, max_terms=3).split()
     return " AND ".join(f"all:{t}" for t in terms) if terms else ""
+
+
+_TOPIC_QUERY_MAX_WORDS = 6
+
+
+def search_queries(
+    topic: str,
+    keywords: tuple[str, ...] | list[str] = (),
+    *,
+    max_queries: int = 5,
+    max_terms: int = 4,
+) -> list[str]:
+    """Short queries for a lexical search API, best first.
+
+    Each keyword (the user's, or the run's seed queries) is its own query,
+    cut to its ``max_terms`` key terms: these APIs AND their terms, so three
+    phrases joined into one query match nothing. A short topic's own key
+    terms lead the list. On a sentence-long topic those terms are noise
+    (``LLM APIs GitHub`` for a question about query planning, 2026-11-29), so
+    they are used only when there is nothing else.
+    """
+    queries: list[str] = []
+    seen: set[frozenset[str]] = set()
+    # A short topic is its own best query, and goes first: with seed queries
+    # alone, "Ontology" lost 11 of its 15 Hacker News sources (2026-11-29). A
+    # sentence-long topic is not a query; its keywords are.
+    own = keyword_query(topic, max_terms=min(max_terms, 3))
+    short = len(topic.split()) <= _TOPIC_QUERY_MAX_WORDS
+    for phrase in ([own] if short or not keywords else []) + [
+        # The phrase's key terms, in the order its author wrote them.
+        " ".join(
+            _clean(t)
+            for t in sorted(
+                key_terms(k, max_terms=max_terms),
+                key=lambda t: k.lower().find(t.lower()),
+            )
+        )
+        for k in keywords
+    ]:
+        query = " ".join(phrase.split())
+        signature = frozenset(query.lower().split())  # word order is not a new query
+        if query and signature not in seen:
+            seen.add(signature)
+            queries.append(query)
+    return queries[:max_queries]
+
+
+def fan_out(
+    queries: list[str],
+    fetch: Callable[[str], list[dict[str, Any]]],
+    *,
+    pause: float = 0.0,
+) -> list[list[dict[str, Any]]]:
+    """``fetch`` for each query, ``pause`` seconds apart; a query that fails is
+    skipped once another has answered. Five bursts in a row got OpenAlex's 429
+    and lost the whole source (2026-11-29). With no answer at all, the first
+    error is raised so the source reports why."""
+    batches: list[list[dict[str, Any]]] = []
+    first_error: Exception | None = None
+    for k, query in enumerate(queries):
+        if k and pause:
+            time.sleep(pause)
+        try:
+            batches.append(fetch(query))
+        except Exception as e:
+            first_error = first_error or e
+    if first_error is not None and not batches:
+        raise first_error
+    return batches
+
+
+def merged(
+    batches: list[list[dict[str, Any]]], key: str, *, limit: int
+) -> list[dict[str, Any]]:
+    """Results of several queries as one list: first occurrence of each
+    ``key`` wins, taken round-robin so no single query fills the limit."""
+    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for rank in range(max((len(b) for b in batches), default=0)):
+        for batch in batches:
+            if rank < len(batch):
+                ident = str(batch[rank].get(key) or "")
+                if ident and ident not in seen:
+                    seen.add(ident)
+                    out.append(batch[rank])
+    return out[:limit]

@@ -151,7 +151,8 @@ def _sources_md(sources: list[EvidenceSource]) -> str:
     for s in sources:
         label = _clean_title(s.title, s.url)
         note = "" if s.archived else " *(not archived)*"
-        lines.append(f"{s.n}. [{label}]({s.url}){note}")
+        dated = f" · {s.published}" if s.published else ""
+        lines.append(f"{s.n}. [{label}]({s.url}){dated}{note}")
     return "\n".join(lines)
 
 
@@ -347,6 +348,7 @@ def publish(
         (
             s.n,
             _clean_title(s.title, s.url)
+            + (f" (published {s.published})" if s.published else "")
             + (f" (same text as [{s.copy_of}])" if s.copy_of else ""),
             s.url,
             s.archived,
@@ -524,7 +526,12 @@ def publish(
         errors=errors,
         finishing=finishing,
         landscape={
-            "entities": [asdict(e) for e in entities],
+            # ``urls``: the pages behind each row's source numbers, which is
+            # what a reader outside this report (brainkit) can follow.
+            "entities": [
+                asdict(e) | {"urls": [by_n[n].url for n in e.sources if n in by_n]}
+                for e in entities
+            ],
             "unverified": unverified,
             "named_in_narrative": narrative_names,
         },

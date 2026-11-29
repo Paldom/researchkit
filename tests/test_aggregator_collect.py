@@ -219,7 +219,9 @@ def _entity_table(names: list[str]) -> str:
     rows = "".join(f"| {n} | tools | a tool | https://x/{n} |\n" for n in names)
     return (
         "## Entities mentioned\n| Entity | Category | What it is | URL |\n"
-        f"|---|---|---|---|\n{rows}"
+        f"|---|---|---|---|\n{rows}\n"
+        "## Not covered\n- Chinese-language vendors\n- package registries\n\n"
+        "## Sources\n- x\n"
     )
 
 
@@ -299,6 +301,8 @@ def test_gap_fill_asks_fast_harness_slots_for_the_missing_names() -> None:
     # The only slot takes every slice of the field, an inventory-only system
     # prompt (not the news-shaped one), and a deadline.
     assert "enterprise suites" in second[0] and "older desktop" in second[0]
+    # What the first pass said it missed is the second pass's first lead.
+    assert "- Chinese-language vendors\n- package registries" in second[0]
     system, timeout = second_pass_calls[0]
     assert "Key Findings" not in system and "inventory" in system
     assert timeout == 600.0
@@ -321,3 +325,69 @@ def test_no_gap_fill_without_a_field() -> None:
     )
     bundle = agg.collect_and_summarize_sync("a narrow question", 7, ["grok"])
     assert "gap_fill" not in bundle.provider_results[0].meta
+
+
+def test_keyword_sources_get_seed_queries_and_llm_slots_do_not_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no user keywords, one quick call writes the queries the keyword
+    sources search with; a sentence-long topic gives them nothing usable."""
+    from researchkit.keyword_synthesizer import KeywordSynthesizer
+
+    monkeypatch.setenv("RESEARCHKIT_SEED_QUERIES", "1")
+    asked: list[str] = []
+
+    def seed(
+        self: KeywordSynthesizer, topic: str, days: int, count: int = 6
+    ) -> list[str]:
+        asked.append(topic)
+        return ["query planning agents", "citation chasing"]
+
+    monkeypatch.setattr(KeywordSynthesizer, "seed", seed)
+    created: dict[str, object] = {}
+
+    def create(
+        name: str, keywords: list[str] | None = None, sources: object = None
+    ) -> _StubProvider:
+        created[name] = keywords
+        return _StubProvider(name, "ok")
+
+    agg = InsightAggregator()
+    agg._create_provider = create  # type: ignore[assignment]
+    agg.collect_sync("a long research brief", 30, ["grok", "hackernews", "arxiv"])
+    assert asked == ["a long research brief"]  # one call for the whole run
+    assert created["hackernews"] == ["query planning agents", "citation chasing"]
+    assert created["arxiv"] == created["hackernews"]
+    assert created["grok"] is None  # an LLM slot searches for itself
+
+    # The user's own keywords win, and no model is asked.
+    asked.clear()
+    agg.collect_sync("brief", 30, ["hackernews"], keywords=["mine"])
+    assert asked == [] and created["hackernews"] == ["mine"]
+
+
+def test_failed_seed_queries_fall_back_to_the_topic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from researchkit.keyword_synthesizer import KeywordSynthesizer
+
+    monkeypatch.setenv("RESEARCHKIT_SEED_QUERIES", "1")
+
+    def boom(
+        self: KeywordSynthesizer, topic: str, days: int, count: int = 6
+    ) -> list[str]:
+        raise RuntimeError("codex is down")
+
+    monkeypatch.setattr(KeywordSynthesizer, "seed", boom)
+    created: dict[str, object] = {}
+
+    def create(
+        name: str, keywords: list[str] | None = None, sources: object = None
+    ) -> _StubProvider:
+        created[name] = keywords
+        return _StubProvider(name, "ok")
+
+    agg = InsightAggregator()
+    agg._create_provider = create  # type: ignore[assignment]
+    (result,) = agg.collect_sync("brief", 30, ["hackernews"])
+    assert result.is_success and not created["hackernews"]

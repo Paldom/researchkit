@@ -102,13 +102,16 @@ Guidelines:
 2. For narratives and sentiment prefer social and discussion sources over
    static marketing pages; for the Entities table any page naming the product
    counts.
-3. Cite a source inline for every factual claim. Flag any claim you are
-   uncertain about or cannot ground in a source.
+3. Cite a source inline for every factual claim, with the date of the post
+   or thread. Flag any claim you are uncertain about or cannot ground in a
+   source.
 4. If the evidence is thin, say so plainly — do not fill gaps with speculation.
+   When people disagree, give each position with its source and date.
 5. Do not add meta-commentary about your process (e.g. "based on my search
-   results"). Cap lists of trends, narratives or opinions at 7 items. Never cap
-   named products, vendors, projects, libraries or standards: list every one
-   you found in the "Entities mentioned" section.
+   results") outside the "Not covered" section. Cap lists of trends,
+   narratives or opinions at 7 items. Never cap named products, vendors,
+   projects, libraries or standards: list every one you found in the "Entities
+   mentioned" section.
 6. When the topic is a field, technology or class of tools, map the whole
    field, not the loudest launch. First note 3-6 other names vendors sell this
    capability under. Then search each kind of supplier separately, under the
@@ -145,6 +148,10 @@ One row per named product, vendor offering, open-source project, library or
 standard you found, uncapped, in one table sorted by Category:
 | Entity | Category | What it is (at most 12 words) | URL |
 
+## Not covered
+- One line for each platform, community, language or kind of supplier you did
+  not get to. A search has limits; say where yours were.
+
 ## Sources
 - List of platforms/domains relied upon"""
 
@@ -155,6 +162,7 @@ def get_social_user_prompt(
 ) -> str:
     """Generate the user prompt for social insight collection."""
     return f"""**Topic:** {topic}
+**Today:** {_today_str()}
 
 **Task:** Analyze the current social conversation around this topic. Recent discussion comes from the last {days} days; the tools people name count whatever their age.
 
@@ -193,23 +201,32 @@ Your target sources include:
 
 Guidelines:
 1. The last {days} days apply to news, announcements and discussion. They do not decide whether a product, project or standard counts: established ones that are maintained today belong in the inventory even without recent news. If little recent content exists, widen the window and say so in one line under Key Findings.
-2. Prioritize authoritative and factual sources over opinion pieces.
-3. Cite a source inline for every factual claim. Flag any claim you are
+2. Prefer primary sources: the maker's own documentation, the paper, the
+   repository, the standard, the filing. When a secondary page reports a
+   number, a release or a quote, open the source behind it and cite that.
+3. Cite a source inline for every factual claim, with the date or version the
+   fact applies to when the source states one. Flag any claim you are
    uncertain about or cannot ground in a source.
 4. If the evidence is thin, say so plainly — do not fill gaps with speculation.
+   When sources disagree, give each position with its source and date, and say
+   which is newer when the fact is one that changes over time.
 5. Do not add meta-commentary about your process (e.g. "based on my search
-   results"). Cap lists of trends, narratives or opinions at 7 items. Never cap
-   named products, vendors, projects, libraries or standards: list every one
-   you found in the "Entities mentioned" section.
+   results") outside the "Not covered" section. Cap lists of trends,
+   narratives or opinions at 7 items. Never cap named products, vendors,
+   projects, libraries or standards: list every one you found in the "Entities
+   mentioned" section.
 6. When the topic is a field, technology or class of tools, map the whole
    field, not the loudest launch. First note 3-6 other names vendors sell this
-   capability under. Then search each kind of supplier separately, under the
-   topic's name and those other names: specialist vendors; a feature or module
-   inside a large enterprise suite, cloud or data platform; industry-specific
-   platforms (industrial, finance, health, public sector); startups founded in
-   the last three years; open-source projects, including open clones of the
-   leader; older desktop or academic tools still sold or downloadable;
-   standards. Search at least once in a relevant non-English language.
+   capability under. Start from pages that list many names (comparison pages,
+   directories, awesome-lists, review articles, market guides) and follow the
+   names and references they give. Then search each kind of supplier
+   separately, under the topic's name and those other names: specialist
+   vendors; a feature or module inside a large enterprise suite, cloud or data
+   platform; industry-specific platforms (industrial, finance, health, public
+   sector); startups founded in the last three years; open-source projects,
+   including open clones of the leader; older desktop or academic tools still
+   sold or downloadable; standards. Search at least once in a relevant
+   non-English language.
 7. Do this research yourself, with your own web search. Never start another
    research job to do it for you — in particular never run `researchkit` (it
    refuses nested runs, and each one would spawn more agents that try the same).
@@ -237,6 +254,10 @@ One row per named product, vendor offering, open-source project, library or
 standard you found, uncapped, in one table sorted by Category:
 | Entity | Category | What it is (at most 12 words) | URL |
 
+## Not covered
+- One line for each category, kind of supplier, language or kind of source
+  you did not get to. A search has limits; say where yours were.
+
 ## Sources
 - List of domains/publications relied upon"""
 
@@ -255,8 +276,9 @@ def get_web_user_prompt(
     if second_pass is not None:
         return get_gap_fill_user_prompt(topic, *second_pass)
     return f"""**Topic:** {topic}
+**Today:** {_today_str()}
 
-**Task:** Research this topic using authoritative web sources. Recent news comes from the last {days} days; the field itself is everything that exists and is maintained today.
+**Task:** Research this topic using authoritative web sources. Recent news comes from the last {days} days; the field itself is everything that exists and is maintained today. Where a fact changes over time, report its newest dated state.
 
 Emphasize:
 - The whole field: every named product, vendor offering, open-source project and standard, by category, not only those in the news
@@ -276,7 +298,7 @@ the expense of the rest of the field.""" + _run_context_suffix()
 # which every provider calls, so the scope reaches all of them without a
 # parameter on each. Value: (found names by category, this slot's lenses).
 _gap_fill: contextvars.ContextVar[
-    tuple[dict[str, list[str]], tuple[tuple[str, str], ...]] | None
+    tuple[dict[str, list[str]], tuple[tuple[str, str], ...], tuple[str, ...]] | None
 ] = contextvars.ContextVar("gap_fill", default=None)
 
 # One slice of the field per slot: (what to look for, where to look). Measured
@@ -318,13 +340,15 @@ Rules:
 def gap_fill_scope(
     found: dict[str, list[str]],
     lenses: tuple[tuple[str, str], ...] = GAP_FILL_LENSES,
+    gaps: tuple[str, ...] = (),
 ) -> Iterator[None]:
     """Make web prompts built inside the block ask for what ``found`` lacks.
 
     ``found``: the first pass's names by category. ``lenses``: the slices of
-    the field this slot searches (all of them by default).
+    the field this slot searches (all of them by default). ``gaps``: what the
+    first pass itself reported it did not cover.
     """
-    token = _gap_fill.set((found, lenses))
+    token = _gap_fill.set((found, lenses, gaps))
     try:
         yield
     finally:
@@ -335,8 +359,15 @@ def get_gap_fill_user_prompt(
     topic: str,
     found: dict[str, list[str]],
     lenses: tuple[tuple[str, str], ...],
+    gaps: tuple[str, ...] = (),
 ) -> str:
     """Second-pass prompt: complete the field's inventory beyond ``found``."""
+    reported = (
+        "\nThe first pass reported it did not get to (search the ones in your "
+        "slice):\n" + "\n".join(f"- {gap}" for gap in gaps) + "\n"
+        if gaps
+        else ""
+    )
     total = sum(len(names) for names in found.values())
     listing = "\n".join(
         f"- {category} ({len(names)}): {', '.join(names)}"
@@ -345,6 +376,7 @@ def get_gap_fill_user_prompt(
     what = "; and ".join(lens for lens, _ in lenses)
     where = "; ".join(sources for _, sources in lenses)
     return f"""**Topic:** {topic}
+**Today:** {_today_str()}
 
 **Task:** Second pass. A first pass over this field found the {total} products, vendors, projects and standards listed under "Already found". Find the ones it missed. Do not repeat a name from that list.
 
@@ -354,14 +386,18 @@ Method:
 3. Search {where}, under the topic's name and the other names vendors use for it.
 4. Keep a name only with a URL on which it appears, taken from your search results or a page you opened; never compose a URL. Prefer the product's own page or repository. Add each row to the table as you confirm it.
 
+{reported}
 Already found, by category:
 {listing}
 
-Output only these two sections:
+Output only these three sections:
 
 ## Entities mentioned
 | Entity | Category | What it is (at most 12 words) | URL |
 (one row per new name, uncapped)
+
+## Not covered
+- One line for each part of your slice you did not get to
 
 ## Sources
 - The URLs used""" + _run_context_suffix()
@@ -880,6 +916,7 @@ _WRITING_RULES = """Evidence rules:
 - Cite with the bracketed numbers from the source list, e.g. [3] or [3][7], at the end of the sentence they support. Use only numbers from the list. Never write URLs, never invent a number, quote, date or source.
 - Keep the decisive specifics: benchmark results, measured numbers with their units and dates, version numbers, named systems and people, exact limits. A finding without its number is incomplete when the evidence has the number.
 - When sources disagree, state both readings with their citations; do not average them.
+- A source marked "(published <date>)" was published then. When two sources disagree on something that changes over time (a version, a status, a price, a count), the newer one is the current state and the older one is history: write it that way, with both dates.
 - When evidence is thin, single-source or unconfirmed, qualify the claim itself in the same sentence ("one vendor reports…", "unverified", "a single benchmark of 50 pages").
 - Prefer primary sources (the vendor's own docs, the paper, the repo) over coverage of them.
 - Call a claim "corroborated" only when it cites two or more independently originating sources; a source marked "(same text as [n])" is a copy of [n], not a second source.
@@ -900,7 +937,7 @@ def get_report_body_system_prompt() -> str:
 
 Structure:
 1. One H2 section per planned section, in the order given, 3-5 sections. Each heading states the section's finding in at most 12 words (a claim, not a topic label: "Codex caches web search by default", not "Web search").
-2. Each section opens with its main finding in one or two sentences, then the supporting detail, most important first: the numbers, comparisons, conditions and exceptions a practitioner needs to act. Aim for 400-800 words per section; a comparison table when two or more options are contrasted.
+2. Each section opens with its main finding in one or two sentences, then the supporting detail, most important first: the numbers, comparisons, conditions and exceptions a practitioner needs to act. State each point the evidence supports once, in as few words as carry it: the section is as long as its evidence, with no word target and no padding. Use a comparison table when two or more options are contrasted.
 3. Use all relevant evidence: the planned section's passages first, then the matching findings in the cross-source analysis and the provider findings (cite them through the source numbers they name). Do not drop a measured result that bears on the section.
 4. No H1, no introduction, no conclusion, no summary, no Sources section: the lead and the source list are added separately.
 5. If a planned section has no supporting evidence, write one sentence saying it is not established.

@@ -29,12 +29,13 @@ from researchkit.providers.base import (
     Source,
     SourceType,
 )
-from researchkit.queries import arxiv_query
+from researchkit.queries import fan_out, merged, search_queries
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 _ATOM = "{http://www.w3.org/2005/Atom}"
 
 _MAX_RESULTS = 20
+_POLITE_DELAY_S = 3.0
 _MIN_RELEVANT = 2
 
 
@@ -52,15 +53,29 @@ class ArxivProvider(BaseProvider):
         self,
         sources: set[str] | None = None,
         model: str | None = None,
+        keywords: list[str] | None = None,
     ) -> None:
         """Initialize the arXiv provider (keyless; no api_key)."""
         self.sources = sources or {"social", "web"}
+        self.keywords = keywords or []
         if model:
             self.model_name = model
 
     def _search(self, topic: str, days: int) -> list[dict[str, Any]]:
-        """Newest-first preprints matching the topic, filtered to the window."""
-        query = quote(arxiv_query(topic), safe=":")
+        """Preprints for each of the run's queries, merged, newest first."""
+        # ponytail: three terms per query, ANDed; arXiv matches nothing on more.
+        batches = fan_out(
+            search_queries(topic, self.keywords, max_terms=3),
+            lambda query: self._search_one(query, days),
+            pause=_POLITE_DELAY_S,  # arXiv asks for 3 s between calls
+        )
+        papers = merged(batches, "url", limit=2 * _MAX_RESULTS)
+        papers.sort(key=lambda p: str(p.get("published") or ""), reverse=True)
+        return papers
+
+    def _search_one(self, terms: str, days: int) -> list[dict[str, Any]]:
+        """Newest-first preprints matching every term, filtered to the window."""
+        query = quote(" AND ".join(f"all:{t}" for t in terms.split()), safe=":")
         url = (
             f"{ARXIV_API_URL}?search_query={query}"
             f"&sortBy=submittedDate&sortOrder=descending"

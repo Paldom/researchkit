@@ -27,7 +27,7 @@ from researchkit.providers.base import (
     Source,
     SourceType,
 )
-from researchkit.queries import keyword_query
+from researchkit.queries import fan_out, merged, search_queries
 
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 HN_ITEM_URL = "https://news.ycombinator.com/item?id="
@@ -56,17 +56,33 @@ class HackerNewsProvider(BaseProvider):
         self,
         sources: set[str] | None = None,
         model: str | None = None,
+        keywords: list[str] | None = None,
     ) -> None:
         """Initialize the Hacker News provider (keyless; no api_key)."""
         self.sources = sources or {"social", "web"}
+        self.keywords = keywords or []
         if model:
             self.model_name = model
 
     def _search(self, topic: str, days: int) -> list[dict[str, Any]]:
+        """Stories for each of the run's queries, merged and ranked by points."""
+        # Two terms, matched against titles only: Algolia otherwise matches a
+        # Show HN post's body text, and a four-term query returned unrelated
+        # launches (2026-11-29). A story about a subject says so in its title.
+        batches = fan_out(
+            search_queries(topic, self.keywords, max_terms=2),
+            lambda query: self._search_one(query, days),
+        )
+        ranked = merged(batches, "objectID", limit=2 * _MAX_RESULTS)
+        ranked.sort(key=lambda h: int(h.get("points") or 0), reverse=True)
+        return ranked
+
+    def _search_one(self, query: str, days: int) -> list[dict[str, Any]]:
         """Query the Algolia HN index for stories inside the window."""
         since = dt.datetime.now(dt.UTC) - dt.timedelta(days=max(days, 1))
         params: dict[str, Any] = {
-            "query": keyword_query(topic),
+            "query": query,
+            "restrictSearchableAttributes": "title",
             "tags": "story",
             "numericFilters": f"created_at_i>{int(since.timestamp())}",
             "hitsPerPage": _MAX_RESULTS,

@@ -40,6 +40,10 @@ Every live run spends. Test with the smallest thing that proves the change:
   re-runs only those three on frozen research (no provider calls), which is
   the cheap way to test a writing change. The brain that follows is free
   (stdlib brainkit).
+- **Keyword sources get seed queries**: a run with a keyless or GitHub
+  source and no `--keywords` makes one quick improver-model call (subscription
+  on harness presets) for search queries before those sources run.
+  `RESEARCHKIT_SEED_QUERIES=0` skips it.
 - **A field gets a second search pass**: when the first pass tabulates 8 or
   more named tools, the fast harness slots (grok, kimi, gemini) run one more
   web call each for the names still missing, beside the meta-summary, cut at

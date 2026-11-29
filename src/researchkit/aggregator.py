@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import logging
+import os
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -126,11 +128,31 @@ class InsightBundle:
 # ponytail: only the slots that answer in minutes; the Codex and Claude
 # research slots take 20-55 min per call, so a second pass on them would
 # double a run. Add them here if depth ever matters more than the wait.
+# Sources that search by keyword. Without user keywords they wait (briefly)
+# for the run's seed queries instead of cutting one query from the topic.
+QUERY_PROVIDERS = frozenset(
+    {"hackernews", "arxiv", "openalex", "stackexchange", "skillsh", "github"}
+)
+SEED_QUERIES_TIMEOUT_S = 180.0
 GAP_FILL_SLOTS = ("grok", "kimi", "gemini")
 GAP_FILL_MIN_ENTITIES = 8
 # The pass runs beside the meta-summary (7.5 min on the run that measured
 # it); past this ceiling a slot is cut and what it streamed so far is kept.
 GAP_FILL_TIMEOUT_S = 600.0
+GAP_FILL_MAX_GAPS = 20
+_NOT_COVERED = re.compile(
+    r"^#{1,4}\s*\**not covered\b.*?$(.*?)(?=^#{1,4} |\Z)", re.I | re.M | re.S
+)
+
+
+def _not_covered(text: str) -> list[str]:
+    """The bullet lines of a search pass's "Not covered" sections."""
+    return [
+        line.strip().lstrip("-*• ").strip()[:200]
+        for section in _NOT_COVERED.findall(text or "")
+        for line in section.splitlines()
+        if line.strip().startswith(("-", "*", "•")) and len(line.strip()) > 4
+    ]
 
 
 class InsightAggregator:
@@ -529,10 +551,15 @@ class InsightAggregator:
         # failure. The old code left the name as "unknown", stored the error under
         # that key, and then dropped it from the returned list, silently hiding a
         # crashed provider and undercounting failures. (Review L1.)
+        seed = self._seed_queries(topic, days, valid_providers, keywords, progress)
+
         async def _fetch_named(name: str) -> tuple[str, ProviderResult]:
             try:
+                queries = keywords
+                if not queries and seed is not None and name in QUERY_PROVIDERS:
+                    queries = await seed
                 return name, await self._fetch_from_provider_async(
-                    name, topic, days, keywords=keywords
+                    name, topic, days, keywords=queries
                 )
             except Exception as e:
                 logger.exception(
@@ -619,6 +646,44 @@ class InsightAggregator:
         merged = {**resumed, **results_by_name}
         return [merged[name] for name in requested if name in merged]
 
+    def _seed_queries(
+        self,
+        topic: str,
+        days: int,
+        providers: Sequence[str],
+        keywords: list[str] | None,
+        progress: ProgressCallback | None,
+    ) -> asyncio.Task[list[str]] | None:
+        """Start one quick call that writes search queries for the keyword
+        sources, or None when the user gave keywords, no such source runs, or
+        ``RESEARCHKIT_SEED_QUERIES=0``. The LLM slots do not wait for it."""
+        if (
+            keywords
+            or not QUERY_PROVIDERS.intersection(providers)
+            or os.getenv("RESEARCHKIT_SEED_QUERIES", "1").strip()
+            in ("0", "false", "no")
+        ):
+            return None
+        synthesizer = KeywordSynthesizer.from_effective_models(self.effective_models)
+
+        async def run() -> list[str]:
+            try:
+                queries = await asyncio.wait_for(
+                    asyncio.to_thread(synthesizer.seed, topic, days),
+                    SEED_QUERIES_TIMEOUT_S,
+                )
+            except Exception as e:  # late or broken: the topic's own terms do
+                logger.warning(f"Seed queries unavailable: {e}")
+                return []
+            if queries:
+                message = f"Seed queries for keyword sources: {'; '.join(queries)}"
+                logger.info(message, extra={"stage": "seed_queries"})
+                if progress:
+                    progress({"stage": "seed_queries", "message": message})
+            return queries
+
+        return asyncio.create_task(run(), name="seed_queries")
+
     async def _gap_fill(
         self,
         topic: str,
@@ -659,6 +724,16 @@ class InsightAggregator:
         if len(names) < GAP_FILL_MIN_ENTITIES:
             return lambda: None
         found = dict(sorted(found.items(), key=lambda c: -len(c[1])))
+        # What the first pass itself said it did not get to: the cheapest
+        # list of gaps there is.
+        gaps = tuple(
+            dict.fromkeys(
+                line
+                for r in results.values()
+                if r.is_success
+                for line in _not_covered(r.raw_text)
+            )
+        )[:GAP_FILL_MAX_GAPS]
         picks: list[tuple[str, BaseProvider]] = []
         for name in GAP_FILL_SLOTS:
             first = results.get(name)
@@ -688,7 +763,10 @@ class InsightAggregator:
             # is the only slot); to_thread copies this context.
             lenses = GAP_FILL_LENSES[k :: len(picks)]
             try:
-                with gap_fill_scope(found, lenses), cli_timeout_cap(GAP_FILL_TIMEOUT_S):
+                with (
+                    gap_fill_scope(found, lenses, gaps),
+                    cli_timeout_cap(GAP_FILL_TIMEOUT_S),
+                ):
                     return await asyncio.to_thread(provider.fetch_insights, topic, days)
             except Exception as e:
                 return ProviderResult(

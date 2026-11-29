@@ -60,6 +60,8 @@ class EvidenceSource:
     # ``copy_of`` its number, so it never counts as a second source.
     origin: str = ""
     copy_of: int = 0
+    # YYYY-MM-DD the page was published, when the archive knows (materials).
+    published: str = ""
 
     @property
     def archived(self) -> bool:
@@ -192,6 +194,7 @@ def load_evidence(
             status=str(entry.get("status") or ""),
             file=entry.get("file"),
             providers=[str(p) for p in entry.get("providers") or []],
+            published=str(entry.get("published") or "")[:10],
         )
         evidence.sources.append(source)
         origin = str(entry.get("origin") or "")

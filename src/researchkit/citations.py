@@ -150,6 +150,7 @@ def renumber(texts: list[str], evidence: Evidence) -> CitedDocuments:
             content_hash=s.content_hash,
             providers=s.providers,
             origin=s.origin,
+            published=s.published,
         )
         for i, s in enumerate(used, start=1)
     ]
@@ -246,6 +247,20 @@ def extract_claims(
     return rows
 
 
+_QUOTED = re.compile(r'"[^"\n]{1,400}"|“[^”\n]{1,400}”|«[^»\n]{1,400}»')
+
+
+def _quoted(text: str, start: int, end: int) -> bool:
+    """Whether ``text[start:end]`` sits inside quotation marks on its line."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line = text[line_start : line_end if line_end != -1 else len(text)]
+    return any(
+        m.start() <= start - line_start and end - line_start <= m.end()
+        for m in _QUOTED.finditer(line)
+    )
+
+
 def check_publication(
     documents: dict[str, str], cited: CitedDocuments, archive_text: dict[str, str]
 ) -> list[Issue]:
@@ -261,6 +276,8 @@ def check_publication(
     by_n = {s.n: s for s in cited.sources}
     for name, text in documents.items():
         for m in _ARTIFACTS.finditer(text):
+            if _quoted(text, m.start(), m.end()):
+                continue  # the report quotes the phrase; it does not say it
             issues.append(Issue(True, "chatbot_artifact", f"{name}: {m.group(0)!r}"))
         for _, sentence in _sentences(text):
             if _META_TALK.search(sentence):

@@ -25,7 +25,7 @@ from researchkit.providers.base import (
     Source,
     SourceType,
 )
-from researchkit.queries import keyword_query
+from researchkit.queries import fan_out, merged, search_queries
 
 SE_SEARCH_URL = "https://api.stackexchange.com/2.3/search/advanced"
 
@@ -44,20 +44,32 @@ class StackExchangeProvider(BaseProvider):
         sources: set[str] | None = None,
         model: str | None = None,
         site: str = "stackoverflow",
+        keywords: list[str] | None = None,
     ) -> None:
         """Initialize the Stack Exchange provider (keyless; no api_key)."""
         self.sources = sources or {"social", "web"}
+        self.keywords = keywords or []
         self.site = site
         if model:
             self.model_name = model
 
     def _search(self, topic: str, days: int) -> list[dict[str, Any]]:
-        """Highest-voted questions matching the topic inside the window."""
+        """Questions for each of the run's queries, merged, highest-voted first."""
+        batches = fan_out(
+            search_queries(topic, self.keywords),
+            lambda query: self._search_one(query, days),
+        )
+        items = merged(batches, "question_id", limit=2 * _MAX_RESULTS)
+        items.sort(key=lambda i: int(i.get("score") or 0), reverse=True)
+        return items
+
+    def _search_one(self, query: str, days: int) -> list[dict[str, Any]]:
+        """Highest-voted questions matching the query inside the window."""
         since = dt.datetime.now(dt.UTC) - dt.timedelta(days=max(days, 1))
         params: dict[str, Any] = {
             "order": "desc",
             "sort": "votes",
-            "q": keyword_query(topic),
+            "q": query,
             "site": self.site,
             "pagesize": _MAX_RESULTS,
             "fromdate": int(since.timestamp()),

@@ -152,6 +152,8 @@ class TestCitations:
         assert any(i.kind == "chatbot_artifact" for i in said)
         product = "Neo4j launched Context Engine as an AI knowledge layer."
         assert not check_publication({"r": product}, cited, {})
+        mention = 'Style guides ban openers such as "Certainly! Here is the report".'
+        assert not check_publication({"r": mention}, cited, {})
         assert ("single_origin_corroboration", True) in kinds
         assert ("unarchived_citation", False) in kinds
         assert (
@@ -242,6 +244,8 @@ class TestPublish:
         assert "| Codex | coding agent | [1](https://a.example/cache) |" in full
         assert "[full landscape](landscape.md)" in md
         assert result.summary()["landscape"]["named_in_narrative"] == 1
+        (row,) = result.summary()["landscape"]["entities"]
+        assert row["name"] == "Codex" and row["urls"] == ["https://a.example/cache"]
         assert (
             md.index("## TL;DR") < md.index("## In brief") < md.index("## Codex caches")
         )
@@ -324,6 +328,42 @@ def test_republish_rewrites_from_frozen_research(
     saved = json.loads(project.result_path.read_text())
     assert saved["publication"]["version"] == 2 and saved["citations"][0]["n"] == 1
     assert artifacts.status in ("ok", "degraded")
+    # The brain mirrors the report just rewritten, so it is rebuilt with it.
+    assert (project.path / "brain" / "index.md").is_file()
+
+    # A run whose archive had failed is recovered by a republish: the new
+    # archive is counted, so the run is no longer "nothing could be archived".
+    import researchkit.materials as materials
+
+    saved["materials"] = {"fetched": 0, "total_cited": 0, "error": "Read timed out."}
+    project.result_path.write_text(json.dumps(saved))
+    manifest = project.path / "materials" / "index.json"
+    kept = manifest.read_text()
+    manifest.unlink()
+
+    def rearchive(proj: object, result: object = None) -> dict[str, int]:
+        manifest.write_text(kept)
+        return {"fetched": 2, "total_cited": 2}
+
+    monkeypatch.setattr(materials, "download_materials", rearchive)
+    again = svc.republish(project)
+    recovered = json.loads(project.result_path.read_text())
+    assert recovered["materials"] == {"fetched": 2, "total_cited": 2}
+    assert again.status != "failed"
+    assert "archived" not in " ".join(recovered["run_status"].get("reasons") or [])
+
+
+def test_renumbering_keeps_a_source_publication_date() -> None:
+    ev = Evidence(
+        sources=[
+            EvidenceSource(1, "https://a.example/x", "A"),
+            EvidenceSource(
+                2, "https://b.example/y", "B", "fetched", "b.md", published="2026-11-03"
+            ),
+        ]
+    )
+    cited = renumber(["Only the second is cited [2]."], ev)
+    assert [(s.n, s.published) for s in cited.sources] == [(1, "2026-11-03")]
 
 
 def test_cosmetic_duplicates_share_one_number() -> None:
