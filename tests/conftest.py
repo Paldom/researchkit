@@ -46,6 +46,39 @@ def _no_network_archiving(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+_HARNESS_CLIS = frozenset({"claude", "codex", "grok", "kimi", "agy"})
+
+
+@pytest.fixture(autouse=True)
+def _no_real_harness_clis(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A test that patches the wrong seam must fail, not spend: when the Claude
+    # research call moved off one helper, a test patching that helper started
+    # a real research run on the subscription (2026-11-29).
+    import subprocess
+    from pathlib import Path
+
+    real = subprocess.Popen
+
+    class _Guarded(real):  # type: ignore[type-arg]
+        def __init__(self, args: object, *a: object, **kw: object) -> None:
+            first = args[0] if isinstance(args, (list, tuple)) and args else args
+            if Path(str(first).split()[0] if str(first) else "").name in _HARNESS_CLIS:
+                raise AssertionError(
+                    f"a test tried to launch the real {first!r} CLI; "
+                    "patch the call it reaches"
+                )
+            super().__init__(args, *a, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(subprocess, "Popen", _Guarded)
+
+
+@pytest.fixture(autouse=True)
+def _no_seed_queries(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A run with a keyword source and no user keywords asks a model for seed
+    # queries first; tests of that opt back in with a stubbed synthesizer.
+    monkeypatch.setenv("RESEARCHKIT_SEED_QUERIES", "0")
+
+
 @pytest.fixture(autouse=True)
 def _no_article_finishing(monkeypatch: pytest.MonkeyPatch) -> None:
     # The /deslop + /illustrate pass spawns a tool-enabled Claude Code session

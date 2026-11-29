@@ -245,7 +245,7 @@ class TestPlainCliRun:
             stderr="",
         )
         with patch(
-            "researchkit.providers.claude_provider._run_claude_cli_with_retry",
+            "researchkit.providers.claude_provider.run_subprocess",
             return_value=done,
         ) as run:
             result = p.fetch_insights("ai agents", 7)

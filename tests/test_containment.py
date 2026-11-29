@@ -104,7 +104,7 @@ class TestHarnessArgv:
             ["claude"], 0, stdout=json.dumps({"result": "x https://a.b/c"}), stderr=""
         )
         with patch(
-            "researchkit.providers.claude_provider._run_claude_cli_with_retry",
+            "researchkit.providers.claude_provider.run_subprocess",
             return_value=done,
         ) as run:
             ClaudeProvider(model="claude-opus-5-5", sources={"web"}).fetch_insights(
