@@ -16,7 +16,16 @@ ARTICLE = (
 
 
 @pytest.fixture
-def skills_present(monkeypatch: pytest.MonkeyPatch) -> None:
+def skills_present(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    # The lint script is looked up on disk before it is run; a machine without
+    # the noslop skills installed (CI) must take the same path as one with them.
+    skills = tmp_path_factory.mktemp("skills")
+    script = skills / "slop-lint" / "scripts" / "slop_lint.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    monkeypatch.setattr(af, "_SKILL_DIRS", (skills,))
     monkeypatch.setattr(af, "missing_skills", lambda: [])
     monkeypatch.setattr(af, "_chrome", lambda: "chrome")
     monkeypatch.setattr(af, "_update_result", [None])  # already updated
