@@ -321,6 +321,13 @@ def test_republish_rewrites_from_frozen_research(
             )
         ),
     )
+    # brainkit is optional, so the test watches the call, not the brain on disk.
+    rebuilt: list[Path] = []
+    monkeypatch.setattr(
+        SocialResearchService,
+        "_build_own_brain",
+        staticmethod(lambda proj, progress: rebuilt.append(proj.path)),
+    )
     svc = SocialResearchService(projects_dir=tmp_path)
     artifacts = svc.republish(project)
     assert project.report_path.read_text().startswith("# web search citations")
@@ -329,7 +336,7 @@ def test_republish_rewrites_from_frozen_research(
     assert saved["publication"]["version"] == 2 and saved["citations"][0]["n"] == 1
     assert artifacts.status in ("ok", "degraded")
     # The brain mirrors the report just rewritten, so it is rebuilt with it.
-    assert (project.path / "brain" / "index.md").is_file()
+    assert rebuilt == [project.path]
 
     # A run whose archive had failed is recovered by a republish: the new
     # archive is counted, so the run is no longer "nothing could be archived".
