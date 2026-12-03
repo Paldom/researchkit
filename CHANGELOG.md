@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **brainkit workspaces as brain targets.** `--brain` (and the web UI, API and
+  MCP brain names) resolves a name through brainkit's workspace registry before
+  researchkit's own named brains, and accepts a workspace root as a path; both
+  resolve to the bundle inside the workspace. `researchkit brain list` includes
+  registered workspaces. A name present in both registries is refused. Needs a
+  brainkit with workspaces (0.5 or later); with an older brainkit nothing
+  changes.
+
+### Changed
+
+- **An ingest can be queued.** When the target brain belongs to a workspace
+  that another machine writes, brainkit copies the pack into the workspace
+  inbox for the writer; `ingest_into` returns `queued: True` with `queued_at`,
+  and the CLI prints that the run was queued instead of a source-note count.
+
 ## [0.2.0] - 2026-11-30
 
 The first tagged release: everything since the 0.1.0 scaffold.

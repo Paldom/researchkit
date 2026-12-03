@@ -55,19 +55,59 @@ def brains_root() -> Path:
     )
 
 
+def _workspaces() -> Any:
+    """brainkit's workspace module, or None on a brainkit that predates it.
+
+    A *workspace* (brainkit >= 0.5) is a project folder holding
+    ``brainkit.toml`` with the OKF bundle inside it. brainkit owns that
+    registry and layout; researchkit only asks where the bundle is.
+    """
+    try:
+        import brainkit.workspace as workspace
+    except ImportError:
+        return None
+    return workspace
+
+
+def _workspace_bundle(root: Path) -> Path | None:
+    """The bundle of the brainkit workspace rooted at ``root``, if it is one."""
+    workspace = _workspaces()
+    if workspace is None or not (root / "brainkit.toml").is_file():
+        return None
+    return Path(workspace.load(root).bundle)
+
+
 def resolve_brain(ref: str) -> Path:
-    """A brain name (``team-notes``) or an explicit path (``./brain``, ``~/b``)."""
+    """A brain by name or by path; always the OKF bundle directory.
+
+    A path may be a bundle (``./brain``) or a brainkit workspace root (a
+    folder holding ``brainkit.toml``), which resolves to the bundle inside it.
+    A name is looked up in brainkit's workspace registry first and then among
+    researchkit's own named brains; a name that exists in both is refused,
+    because guessing would send a run into the wrong brain.
+    """
     ref = ref.strip()
     if not ref:
         raise ValueError("empty brain reference")
     if "/" in ref or ref.startswith((".", "~")):
-        return Path(ref).expanduser().resolve()
+        path = Path(ref).expanduser().resolve()
+        return _workspace_bundle(path) or path
     if not _NAME.match(ref):
         raise ValueError(
             f"invalid brain name {ref!r}: lowercase letters, digits, '.', '_' or '-' "
             "(or pass a path)"
         )
-    return brains_root() / ref
+    legacy = brains_root() / ref
+    workspace = _workspaces()
+    registered = workspace.load_registry().get(ref) if workspace is not None else None
+    if registered is not None:
+        if legacy.exists():
+            raise ValueError(
+                f"{ref!r} names both a brainkit workspace ({registered}) and a "
+                f"researchkit brain ({legacy}); pass the one you mean as a path"
+            )
+        return _workspace_bundle(Path(registered)) or Path(registered)
+    return legacy
 
 
 def create_brain(ref: str) -> Path:
@@ -116,15 +156,26 @@ def describe(path: Path, name: str | None = None) -> BrainInfo:
 
 
 def list_brains() -> list[BrainInfo]:
-    """Every named brain under :func:`brains_root`, by name."""
+    """Every brain a run can be pointed at by name.
+
+    researchkit's own named brains under :func:`brains_root`, plus the
+    brainkit workspaces registered on this machine (their bundles).
+    """
+    found: dict[str, BrainInfo] = {}
     root = brains_root()
-    if not root.is_dir():
-        return []
-    return [
-        describe(p)
-        for p in sorted(root.iterdir())
-        if p.is_dir() and (p / "index.md").is_file()
-    ]
+    if root.is_dir():
+        for p in sorted(root.iterdir()):
+            if p.is_dir() and (p / "index.md").is_file():
+                found[p.name] = describe(p)
+    workspace = _workspaces()
+    for name, ws_root in (workspace.load_registry() if workspace else {}).items():
+        try:
+            bundle = _workspace_bundle(Path(ws_root))
+        except ValueError:  # an unreadable profile: not something to feed
+            continue
+        if bundle is not None and name not in found:
+            found[name] = describe(bundle, name)
+    return [found[name] for name in sorted(found)]
 
 
 def _lock_for(brain: Path) -> threading.Lock:
@@ -149,6 +200,11 @@ def ingest_into(brain: Path, project_dir: Path) -> dict[str, Any]:
     Serialized per brain inside this process; across processes, brainkit's
     ``WriterBusyError`` is retried with backoff for up to ten minutes.
     Re-ingesting the same run is a no-op (brainkit guarantee).
+
+    When the brain is a brainkit workspace's and this machine is not its
+    writer, brainkit does not write the bundle here: it copies the pack into
+    the workspace inbox for the writer to ingest, and the result says
+    ``"queued": True`` (with ``"queued_at"``, the copy's path).
     """
     bk = _brainkit()
     brain.mkdir(parents=True, exist_ok=True)
@@ -164,13 +220,30 @@ def ingest_into(brain: Path, project_dir: Path) -> dict[str, Any]:
                     raise
                 time.sleep(delay)
                 delay = min(delay * 2, 30.0)
-    return {
+    outcome: dict[str, Any] = {
         "project": project_dir.name,
         "brain": str(brain),
         "sources": _count(getattr(report, "source_notes", 0)),
         "skipped": _count(getattr(report, "skipped_sources", 0)),
         "pruned": _count(getattr(report, "pruned_sources", 0)),
     }
+    if getattr(report, "queued", False):
+        outcome["queued"] = True
+        outcome["queued_at"] = str(report.topic_note)
+    return outcome
+
+
+def outcome_line(outcome: dict[str, Any]) -> str:
+    """One line a person reads after an ingest: filed here, or handed over."""
+    if outcome.get("queued"):
+        return (
+            f"Queued for the brain's writer: {outcome.get('queued_at')} "
+            "(this machine mirrors that brain; `brainkit sync` sends it)"
+        )
+    return (
+        f"Ingested into brain {outcome.get('brain')}: "
+        f"{outcome.get('sources', 0)} source notes"
+    )
 
 
 @dataclass(frozen=True)

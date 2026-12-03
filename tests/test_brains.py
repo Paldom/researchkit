@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -115,3 +116,72 @@ def test_prior_sources_are_numbered_and_marked(root: Path) -> None:
     [src] = ev.sources
     assert src.status == "brain" and src.archived and "(earlier research)" in src.title
     assert ev.passages[0].text == "known text"
+
+
+# --- brainkit workspaces (brainkit >= 0.5) -----------------------------------
+
+
+@pytest.fixture
+def workspace(root: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A brainkit workspace registered as ``proj`` on a machine named ``box``."""
+    wsp = pytest.importorskip("brainkit.workspace")
+    monkeypatch.setenv("BRAINKIT_CONFIG_DIR", str(root / "brainkit-config"))
+    monkeypatch.setenv("BRAINKIT_MACHINE", "box")
+    monkeypatch.delenv("BRAINKIT_WORKSPACE", raising=False)
+    ws, _ = wsp.init(root / "proj-ws", name="proj")
+    return ws
+
+
+def test_a_workspace_resolves_to_its_bundle_by_name_and_by_path(workspace: Any) -> None:
+    assert brains.resolve_brain("proj") == workspace.bundle
+    assert brains.resolve_brain(str(workspace.root)) == workspace.bundle
+    assert brains.resolve_brain(str(workspace.bundle)) == workspace.bundle
+    # researchkit's own named brains still resolve as before
+    assert brains.resolve_brain("team") == brains.brains_root() / "team"
+    [info] = brains.list_brains()
+    assert info.name == "proj" and info.path == workspace.bundle
+
+
+def test_a_name_in_both_registries_is_refused(workspace: Any) -> None:
+    brains.create_brain("team")
+    (brains.brains_root() / "proj").mkdir()
+    with pytest.raises(ValueError, match="names both a brainkit workspace"):
+        brains.resolve_brain("proj")
+    assert [info.name for info in brains.list_brains()] == ["proj", "team"]
+
+
+def test_a_run_fed_to_a_workspace_is_kept_as_bronze(root: Path, workspace: Any) -> None:
+    run = _run(
+        root, "20261130_000001_ws", "https://w.example/a", "Workspaces hold packs."
+    )
+    outcome = brains.ingest_into(brains.resolve_brain("proj"), run)
+    assert outcome["sources"] == 1 and "queued" not in outcome
+    assert (workspace.root / "raw" / "research" / run.name / "result.json").is_file()
+    assert brains.outcome_line(outcome).startswith("Ingested into brain")
+    hits = brains.prior_knowledge(workspace.bundle, "workspaces hold packs")
+    assert hits and hits[0].url == "https://w.example/a"
+
+
+def test_on_a_mirror_the_run_is_queued_for_the_writer(
+    root: Path,
+    workspace: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BRAINKIT_MACHINE", "laptop")  # not the workspace's writer
+    run = _run(
+        root, "20261130_000002_ws", "https://w.example/b", "Mirrors queue packs."
+    )
+    outcome = brains.ingest_into(brains.resolve_brain("proj"), run)
+    assert outcome["queued"] is True and outcome["sources"] == 0
+    queued = Path(outcome["queued_at"])
+    assert queued == workspace.root / "inbox" / "laptop" / f"pack-{run.name}"
+    assert (queued / "batch.json").is_file()
+    assert not (workspace.bundle / "notes" / "topics").exists()
+    assert "Queued for the brain's writer" in brains.outcome_line(outcome)
+
+
+def test_a_broken_workspace_profile_is_reported_not_listed(workspace: Any) -> None:
+    (workspace.root / "brainkit.toml").write_text("not = = toml")
+    with pytest.raises(ValueError, match="not valid TOML"):
+        brains.resolve_brain("proj")
+    assert brains.list_brains() == []

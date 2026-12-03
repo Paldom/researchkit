@@ -73,6 +73,13 @@ projects/<timestamp>_<slug>/
 - **brainkit** (compounding memory): `brainkit --brain <dir> ingest <pack>`
   — URL-deduped source notes, topic note from `meta_summary`,
   `--include-reports` chunks report sections, `subprojects/` recurse.
+  In a brainkit **workspace** the pack is also bronze: it is kept, unchanged,
+  under `<workspace>/raw/research/<run>/` (minus the pack's own `brain/` and
+  `repos/`), so the notes can be rebuilt from it. The run folder's name is the
+  run's identity there, so it must stay as researchkit wrote it. On a machine
+  that is not the workspace's writer, the pack is published to
+  `<workspace>/inbox/<machine>/pack-<run>/` with a manifest of every file and
+  its sha256, and the writer ingests it once the whole batch has arrived.
 - **skillskit** (one-shot skill): in an agent session,
   `/skill-from-research <pack>` — inventories the pack, verifies
   load-bearing claims, authors eval-first skills. `report.md` is the
