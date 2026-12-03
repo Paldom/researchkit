@@ -323,6 +323,8 @@ uv run researchkit brain list                       # runs and notes per brain
 
 The web UI, the HTTP API (`/api/brains`) and the MCP server (`research(brain=…)`, `list_brains`, `brain_context`) take the same brain names.
 
+**Workspaces.** With brainkit 0.5 or later, a brain can be a whole project's [workspace](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md): many runs, captured project context and agent sessions in one folder that syncs between machines. `--brain` takes a workspace too, by the name brainkit registered it under (`brainkit workspaces`) or by its path, and feeds the bundle inside it; `researchkit brain list` shows registered workspaces beside researchkit's own named brains. A name that exists in both is refused: pass the path of the one you mean. The run's pack is kept in the workspace under `raw/research/`. On a machine that is not the workspace's writer the run is queued for the writer instead of ingested, and researchkit says so (`brainkit sync` sends it). A workspace can also call researchkit by itself: `brainkit research` re-runs the workspace's standing topics on an interval and runs the questions its agents or owner queued, each as an `explore` or single-topic run with `--brain <workspace>` (see [Research on a schedule](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md#research-on-a-schedule)).
+
 Beyond one run, pair researchkit with brainkit to turn any number of runs into a portable, citation-backed knowledge base that AI agents can query later — every answer traces back to a research run and a source URL:
 
 ```bash

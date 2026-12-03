@@ -1009,7 +1009,12 @@ def _ingest_into_brain(project, brain_dir: str, *, named: bool = False) -> int:
     retried when another process holds brainkit's writer lock, so concurrent
     runs can feed one brain. A boosted parent's subprojects come along.
     """
-    from researchkit.brains import BrainkitMissingError, ingest_into, resolve_brain
+    from researchkit.brains import (
+        BrainkitMissingError,
+        ingest_into,
+        outcome_line,
+        resolve_brain,
+    )
 
     target = resolve_brain(brain_dir) if named else Path(brain_dir).expanduser()
     try:
@@ -1026,10 +1031,7 @@ def _ingest_into_brain(project, brain_dir: str, *, named: bool = False) -> int:
         # after a completed paid run — the report must still reach stdout.
         print(f"Error: ingest failed: {e}", file=sys.stderr)
         return 1
-    print(
-        f"Ingested into brain {target.resolve()}: {report['sources']} source notes",
-        file=sys.stderr,
-    )
+    print(outcome_line({**report, "brain": str(target.resolve())}), file=sys.stderr)
     return 0
 
 
@@ -1193,11 +1195,9 @@ def cmd_run(args, service: SocialResearchService) -> int:
             print(f"Error: ingest failed: {brain_outcome['error']}", file=sys.stderr)
             handoff_rc = 1
         elif brain_outcome:
-            print(
-                f"Ingested into brain {brain_outcome.get('brain')}: "
-                f"{brain_outcome.get('sources', 0)} source notes",
-                file=sys.stderr,
-            )
+            from researchkit.brains import outcome_line
+
+            print(outcome_line(brain_outcome), file=sys.stderr)
 
     # Output report
     print(artifacts.report_markdown)
@@ -1674,7 +1674,12 @@ def cmd_brain(args) -> int:
                 rc = 1
                 continue
             report = ingest_into(target, project.path)
-            print(f"{project.name}: {report['sources']} source notes", file=sys.stderr)
+            what = (
+                "queued for the brain's writer"
+                if report.get("queued")
+                else f"{report['sources']} source notes"
+            )
+            print(f"{project.name}: {what}", file=sys.stderr)
         return rc
     except (BrainkitMissingError, ValueError, OSError) as e:
         print(f"Error: {e}", file=sys.stderr)
@@ -2139,11 +2144,9 @@ def cmd_instant(args, service: SocialResearchService, topic: str) -> int:
             print(f"Error: ingest failed: {brain_outcome['error']}", file=sys.stderr)
             handoff_rc = 1
         elif brain_outcome:
-            print(
-                f"Ingested into brain {brain_outcome.get('brain')}: "
-                f"{brain_outcome.get('sources', 0)} source notes",
-                file=sys.stderr,
-            )
+            from researchkit.brains import outcome_line
+
+            print(outcome_line(brain_outcome), file=sys.stderr)
 
     # Output report
     print(artifacts.report_markdown)
