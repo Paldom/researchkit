@@ -1,6 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
 import {
-  BRAIN_NAME,
   improveTopic,
   setActivePreset,
   type ConfigResponse,
@@ -57,8 +56,27 @@ interface Props {
   config: ConfigResponse
   running: boolean
   onSubmit: (request: ResearchRequest) => void
-  // Existing shared brain names, offered as suggestions.
+  // The brains a run can feed: brainkit workspaces and shared brains.
   brains?: string[]
+}
+
+const BRAIN_KEY = 'researchkit.brain'
+
+/** The brain chosen last time ('' = none), remembered across visits. */
+export function rememberedBrain(): string {
+  try {
+    return localStorage.getItem(BRAIN_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function rememberBrain(name: string): void {
+  try {
+    localStorage.setItem(BRAIN_KEY, name)
+  } catch {
+    // Private mode: the choice lasts for this visit only.
+  }
 }
 
 export default function ResearchForm({ config, running, onSubmit, brains = [] }: Props) {
@@ -71,7 +89,7 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
   const [includeRaw, setIncludeRaw] = useState(true)
   const [siteResearch, setSiteResearch] = useState(true)
   const [sites, setSites] = useState<string[]>(config.default_sites)
-  const [brain, setBrain] = useState('')
+  const [chosenBrain, setChosenBrain] = useState(rememberedBrain)
   const [improving, setImproving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -83,8 +101,8 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const daysValid = Number.isFinite(days) && days >= 1 && days <= MAX_DAYS
-  const brainName = brain.trim()
-  const brainValid = !brainName || BRAIN_NAME.test(brainName)
+  // Only a brain that still exists is used: a remembered one may be gone.
+  const brainName = brains.includes(chosenBrain) ? chosenBrain : ''
   const sourcesDisabled = boost || running
   const harnessAvailable = config.presets.includes('harness')
   // ponytail: harness overrides are derived, not stored — toggling off restores prior selections.
@@ -146,7 +164,7 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!topic.trim() || effectiveProviders.length === 0 || !daysValid || !brainValid) return
+    if (!topic.trim() || effectiveProviders.length === 0 || !daysValid) return
     onSubmit({
       topic: topic.trim(),
       days,
@@ -264,27 +282,29 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
 
       <div>
         <label htmlFor="brain" className="mb-1 block text-sm font-medium">
-          Shared brain
+          Brain
         </label>
-        <input
+        <select
           id="brain"
-          list="brain-names"
-          value={brain}
+          value={brainName}
           disabled={running}
-          onChange={(e) => setBrain(e.target.value)}
-          placeholder="none"
-          aria-invalid={!brainValid || undefined}
+          onChange={(e) => {
+            setChosenBrain(e.target.value)
+            rememberBrain(e.target.value)
+          }}
           className={`w-64 ${inputClass}`}
-        />
-        <datalist id="brain-names">
+        >
+          <option value="">None (keep this run out of every brain)</option>
           {brains.map((b) => (
-            <option key={b} value={b} />
+            <option key={b} value={b}>
+              {b}
+            </option>
           ))}
-        </datalist>
-        <p className={`mt-1 text-xs ${brainValid ? 'text-neutral-500' : 'text-red-600'}`}>
-          {brainValid
-            ? 'pick an existing brain or type a new name; the run starts from what it already knows and feeds it'
-            : "lowercase letters, digits, '.', '_' or '-'"}
+        </select>
+        <p className="mt-1 text-xs text-neutral-500">
+          {brainName
+            ? `this run starts from what ${brainName} already knows and is saved into it when it finishes`
+            : 'this run is not saved into a brain; you can add it to one afterwards'}
         </p>
       </div>
 
@@ -528,9 +548,7 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
 
       <button
         type="submit"
-        disabled={
-          running || !topic.trim() || effectiveProviders.length === 0 || !daysValid || !brainValid
-        }
+        disabled={running || !topic.trim() || effectiveProviders.length === 0 || !daysValid}
         className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white
           hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
       >

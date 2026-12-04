@@ -68,7 +68,7 @@ cd web && npm install && npm run build && cd ..
 uv run researchkit-server
 ```
 
-Open `http://127.0.0.1:8000` — submit a topic, watch live per-provider progress, read the rendered report, browse past runs. Each project has tabs for the report, the article, the skill (copy or download `SKILL.md`), and the brain — its index and every topic, report and source note, navigable by wiki-link — beside the prompt, raw JSON, links and log. The **Shared brain** field on the form feeds a run into a named brain (pick one or type a new name); the sidebar lists shared brains, creates one in advance and opens any of them, and a project's "add to brain…" box attaches an earlier run. The API is documented at `/api/docs`.
+Open `http://127.0.0.1:8000` — submit a topic, watch live per-provider progress, read the rendered report, browse past runs. Each project has tabs for the report, the article, the skill (copy or download `SKILL.md`), and the brain — its index and every topic, report and source note, navigable by wiki-link — beside the prompt, raw JSON, links and log. The **Brain** picker on the form feeds a run into one of the brains that exist (brainkit workspaces and shared brains) and starts on the one used last; "None" keeps a run out of every brain. The sidebar lists shared brains, creates one in advance and opens any of them, and a finished project's "save to brain…" picker attaches an earlier run. The API is documented at `/api/docs`.
 
 The server binds `127.0.0.1` and is unauthenticated by default. To expose it beyond localhost, set `RESEARCHKIT_AUTH_TOKEN` (clients send `Authorization: Bearer <token>`) — the server refuses to bind a non-loopback host without it.
 

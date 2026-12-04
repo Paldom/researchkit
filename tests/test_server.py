@@ -469,6 +469,29 @@ def test_days_beyond_thirty_accepted_and_capped(tmp_path: Path) -> None:
     )
 
 
+def test_a_brain_that_cannot_take_a_boosted_run_does_not_fail_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("brainkit.brain")
+    import researchkit.brains as brains
+
+    monkeypatch.setenv("RESEARCHKIT_BRAINS_DIR", str(tmp_path / "brains"))
+
+    def refuse(_brain: Path, _project: Path) -> dict[str, Any]:
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(brains, "ingest_into", refuse)
+    client = TestClient(create_app(FakeService(tmp_path)))  # type: ignore[arg-type]
+    assert client.post("/api/brains", json={"name": "team"}).status_code == 200
+    run_id = client.post(
+        "/api/research", json={"topic": "ai agents", "boost": True, "brain": "team"}
+    ).json()["run_id"]
+    assert _wait_done(client, run_id)["status"] == "done"
+    with client.stream("GET", f"/api/research/{run_id}/events") as stream:
+        body = "".join(stream.iter_text())
+    assert "brain_failed" in body and "event: done" in body
+
+
 def test_shared_brain_endpoints(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -482,6 +505,11 @@ def test_shared_brain_endpoints(
     assert [b["name"] for b in client.get("/api/brains").json()] == ["team"]
     assert "index" in client.get("/api/brains/team").json()
     assert client.post("/api/brains", json={"name": "../etc"}).status_code == 422
+    # A route parameter is a name too, never a path.
+    for bad in ("~", "Team"):
+        assert client.get(f"/api/brains/{bad}").status_code in (404, 422)
+        assert client.get(f"/api/brains/{bad}/note?path=x.md").status_code in (404, 422)
+    assert client.get("/api/brains/~").status_code == 422
     assert (
         client.post(
             "/api/research", json={"topic": "ai agents", "brain": "/tmp/x"}

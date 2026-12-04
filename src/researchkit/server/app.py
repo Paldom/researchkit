@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import queue
+import re
 import secrets
 import threading
 import uuid
@@ -61,6 +62,9 @@ def _default_sites() -> list[str]:
 _MAX_TRACKED_RUNS = 100
 _MAX_ACTIVE_RUNS = 4
 _SSE_HEARTBEAT_SECONDS = 15.0
+
+
+_BRAIN_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 class UserFileIn(BaseModel):
@@ -332,7 +336,20 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
                 # Boosted: one ingest of the parent (brainkit recurses).
                 from researchkit.brains import ingest_into
 
-                ingest_into(brain, PROJECTS_DIR / state.project)
+                try:
+                    ingest_into(brain, PROJECTS_DIR / state.project)
+                except Exception:
+                    # The research is finished and on disk: a brain that
+                    # could not take it is not a failed run. It can be saved
+                    # again from the result page.
+                    logger.exception("Could not save %s into the brain", state.project)
+                    state.events.put(
+                        {
+                            "stage": "brain_failed",
+                            "message": "The run finished, but saving it into "
+                            "the brain failed. Save it again from the result.",
+                        }
+                    )
             state.status = "done"
         except Exception as e:  # surface any pipeline failure to the client
             logger.exception("Research run failed")
@@ -488,6 +505,10 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
     def _brain_path(name: str | None) -> Path | None:
         if not name:
             return None
+        if not _BRAIN_NAME.match(name):
+            # Names only over HTTP, on every route: a path would let a client
+            # read or write wherever the server user can.
+            raise HTTPException(status_code=422, detail="invalid brain name")
         from researchkit.brains import resolve_brain
 
         try:
@@ -498,9 +519,9 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
     @app.get("/api/brains")
     def list_shared_brains() -> list[dict[str, Any]]:
         """Named shared brains with run and note counts (PLAN B.6)."""
-        from researchkit.brains import list_brains
+        from researchkit.brains import selectable
 
-        return [info.to_dict() for info in list_brains()]
+        return [info.to_dict() for info in selectable()]
 
     @app.post("/api/brains")
     def create_shared_brain(params: BrainIn) -> dict[str, Any]:

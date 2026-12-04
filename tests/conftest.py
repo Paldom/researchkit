@@ -21,6 +21,17 @@ def _fast_network_backoff() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _own_brainkit_registry(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # brainkit workspaces registered on the developer's machine are brains to
+    # researchkit: no test may see (or add to) that list.
+    monkeypatch.setenv(
+        "BRAINKIT_CONFIG_DIR", str(tmp_path_factory.mktemp("brainkit-config"))
+    )
+
+
+@pytest.fixture(autouse=True)
 def _clean_quota_registry() -> object:
     # The exhausted-pool registry is process-wide by design; tests must not
     # leak a "quota exhausted" verdict into each other.

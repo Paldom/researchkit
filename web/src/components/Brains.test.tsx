@@ -48,10 +48,10 @@ describe('AddToBrain', () => {
     const onAdded = vi.fn()
     render(<AddToBrain project="run-1" brains={brains} onAdded={onAdded} />)
 
-    fireEvent.change(screen.getByLabelText('Add to brain'), { target: { value: 'team' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.change(screen.getByLabelText('Save to brain'), { target: { value: 'team' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(await screen.findByText('Added to team.')).toBeTruthy()
+    expect(await screen.findByText('Saved to team.')).toBeTruthy()
     expect(onAdded).toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/brains/team/ingest',
@@ -64,8 +64,19 @@ describe('AddToBrain', () => {
   it('reports a failed ingest', async () => {
     mockFetch(409)
     render(<AddToBrain project="run-1" brains={brains} onAdded={vi.fn()} />)
-    fireEvent.change(screen.getByLabelText('Add to brain'), { target: { value: 'team' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.change(screen.getByLabelText('Save to brain'), { target: { value: 'team' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/Could not add/)).toBeTruthy()
+  })
+
+  it('says so when the run was only queued for the machine that owns the brain', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify([{ project: 'run-1', queued: true }]))),
+    )
+    render(<AddToBrain project="run-1" brains={brains} onAdded={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Save to brain'), { target: { value: 'team' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/Queued for team/)).toBeTruthy()
   })
 })

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { BRAIN_NAME, addToBrain, createBrain, type SharedBrain } from '../lib/api'
+import { rememberBrain, rememberedBrain } from './ResearchForm'
 
 const inputClass =
   'min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm ' +
@@ -79,21 +80,27 @@ interface AddProps {
   onAdded: () => void
 }
 
-/** Attach a finished project to a shared brain (new name = new brain). */
+/** Save a finished project into one of the brains that exist. */
 export function AddToBrain({ project, brains, onAdded }: AddProps) {
-  const [brain, setBrain] = useState('')
+  const [chosen, setChosen] = useState(rememberedBrain)
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const target = brain.trim()
+  const target = brains.some((b) => b.name === chosen) ? chosen : ''
 
   async function add(e: FormEvent) {
     e.preventDefault()
-    if (!BRAIN_NAME.test(target)) return
+    if (!target) return
     setBusy(true)
     setStatus(null)
     try {
-      await addToBrain(target, [project])
-      setStatus(`Added to ${target}.`)
+      const reports = await addToBrain(target, [project])
+      const queued =
+        Array.isArray(reports) && reports.some((r) => (r as { queued?: boolean }).queued)
+      setStatus(
+        queued
+          ? `Queued for ${target}: this machine mirrors that brain, and the next sync delivers it.`
+          : `Saved to ${target}.`,
+      )
       onAdded()
     } catch {
       setStatus('Could not add this project (does it have results?).')
@@ -104,21 +111,24 @@ export function AddToBrain({ project, brains, onAdded }: AddProps) {
 
   return (
     <form onSubmit={(e) => void add(e)} className="mb-4 flex flex-wrap items-center gap-1.5">
-      <input
-        aria-label="Add to brain"
-        list="add-brain-names"
-        value={brain}
-        onChange={(e) => setBrain(e.target.value)}
-        placeholder="add to brain…"
+      <select
+        aria-label="Save to brain"
+        value={target}
+        onChange={(e) => {
+          setChosen(e.target.value)
+          rememberBrain(e.target.value)
+        }}
         className={`max-w-56 ${inputClass}`}
-      />
-      <datalist id="add-brain-names">
+      >
+        <option value="">save to brain…</option>
         {brains.map((b) => (
-          <option key={b.name} value={b.name} />
+          <option key={b.name} value={b.name}>
+            {b.name}
+          </option>
         ))}
-      </datalist>
-      <button type="submit" disabled={busy || !BRAIN_NAME.test(target)} className={buttonClass}>
-        {busy ? 'Adding…' : 'Add'}
+      </select>
+      <button type="submit" disabled={busy || !target} className={buttonClass}>
+        {busy ? 'Saving…' : 'Save'}
       </button>
       {status && <span className="text-xs text-neutral-500">{status}</span>}
     </form>

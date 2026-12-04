@@ -178,6 +178,20 @@ def list_brains() -> list[BrainInfo]:
     return [found[name] for name in sorted(found)]
 
 
+def selectable() -> list[BrainInfo]:
+    """The brains a picker may offer: those a NAME alone resolves to. A name
+    that exists both as a workspace and as a researchkit brain is refused by
+    :func:`resolve_brain`, so offering it would offer an error."""
+    offered: list[BrainInfo] = []
+    for info in list_brains():
+        try:
+            resolve_brain(info.name)
+        except ValueError:
+            continue
+        offered.append(info)
+    return offered
+
+
 def _lock_for(brain: Path) -> threading.Lock:
     key = brain.resolve()
     with _locks_guard:
