@@ -2364,7 +2364,7 @@ wheels = [
 
 [[package]]
 name = "researchkit"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "exa-py" },
