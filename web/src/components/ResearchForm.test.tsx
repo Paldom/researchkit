@@ -123,19 +123,48 @@ describe('ResearchForm', () => {
     })
   })
 
-  it('sends a shared brain name and blocks submit on an invalid one', () => {
+  it('offers only the brains that exist, and remembers the last choice', () => {
+    localStorage.clear()
     const onSubmit = vi.fn()
-    render(<ResearchForm config={config} running={false} onSubmit={onSubmit} brains={['team']} />)
+    const first = render(
+      <ResearchForm
+        config={config}
+        running={false}
+        onSubmit={onSubmit}
+        brains={['team', 'acme']}
+      />,
+    )
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
-    const brain = screen.getByLabelText('Shared brain')
-    const button = screen.getByRole('button', { name: 'Start research' })
+    const brain = screen.getByLabelText('Brain') as HTMLSelectElement
+    expect([...brain.options].map((o) => o.value)).toEqual(['', 'team', 'acme'])
+    expect(brain.value).toBe('')
 
-    fireEvent.change(brain, { target: { value: 'Bad Name' } })
-    expect(button).toHaveProperty('disabled', true)
+    fireEvent.change(brain, { target: { value: 'acme' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: 'acme' }))
+    first.unmount()
 
-    fireEvent.change(brain, { target: { value: ' team ' } })
-    fireEvent.submit(button)
-    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: 'team' }))
+    // The next visit starts on the brain used last ...
+    const second = render(
+      <ResearchForm config={config} running={false} onSubmit={vi.fn()} brains={['team', 'acme']} />,
+    )
+    expect((screen.getByLabelText('Brain') as HTMLSelectElement).value).toBe('acme')
+    // ... "None" is remembered too: that run stays out of every brain ...
+    fireEvent.change(screen.getByLabelText('Brain'), { target: { value: '' } })
+    second.unmount()
+    const third = render(
+      <ResearchForm config={config} running={false} onSubmit={vi.fn()} brains={['team', 'acme']} />,
+    )
+    expect((screen.getByLabelText('Brain') as HTMLSelectElement).value).toBe('')
+    third.unmount()
+
+    // ... and a remembered brain that no longer exists is not sent.
+    localStorage.setItem('researchkit.brain', 'gone')
+    const onLater = vi.fn()
+    render(<ResearchForm config={config} running={false} onSubmit={onLater} brains={['team']} />)
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
+    expect(onLater).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: null }))
   })
 
   it('quick-pick chips set the days input and out-of-range days block submit', () => {

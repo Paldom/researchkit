@@ -109,6 +109,57 @@ def test_build_brain_is_a_bonus_never_a_failure(
     assert project.summary()["has_brain"] is False
 
 
+def test_a_note_the_workspace_forgot_is_not_browsable(tmp_path: Path) -> None:
+    """brainkit hides a forgotten note from every reader; so does this browser."""
+    import json
+
+    from researchkit.brain import forgotten
+
+    ws = tmp_path / "ws"
+    notes = ws / "brain" / "notes" / "records"
+    notes.mkdir(parents=True)
+    (ws / "brainkit.toml").write_text('[workspace]\nname = "acme"\n')
+    (notes / "kept.md").write_text('---\ntitle: "Kept"\n---\n\nKept.\n')
+    (notes / "file.md").write_text('---\ntitle: "Gone"\nslug: "gone"\n---\n\nGone.\n')
+    (notes / "index.md").write_text("# records\n")
+    brain = ws / "brain"
+    assert {n["slug"] for n in brain_notes(brain)} == {"kept", "file"}
+
+    def say(machine: str, rows: object) -> None:
+        path = ws / "state" / machine / "forgotten.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(rows))
+
+    say("laptop", {"gone": {"at": "2026-12-01T10:00:00+00:00", "forgotten": True}})
+    say("broken", [1])
+    say("odd", {"kept": 1})
+    (ws / "state" / "junk").mkdir()
+    (ws / "state" / "junk" / "forgotten.json").write_text("{nope")
+    assert forgotten(brain) == {"gone"}
+    assert [n["slug"] for n in brain_notes(brain)] == ["kept"]
+    assert read_brain_file(brain, "notes/records/file.md") is None
+    assert read_brain_file(brain, "notes/records/kept.md") is not None
+    assert read_brain_file(brain, "notes/records/index.md") == "# records\n"
+    (notes / "index.md").write_text(
+        "# records\n- [Gone](file.md)\n- [Gone](gone.md)\n- [Kept](kept.md)\n"
+    )
+    assert read_brain_file(brain, "notes/records/index.md") == (
+        "# records\n- [Gone](file.md)\n- [Kept](kept.md)\n"
+    )
+    (notes / "index.md").write_text("# records\n")
+    # The latest word wins: the writer brought it back afterwards.
+    say("mini", {"gone": {"at": "2026-12-02T10:00:00+00:00", "forgotten": False}})
+    assert forgotten(brain) == frozenset()
+    assert read_brain_file(brain, "notes/records/file.md") is not None
+    assert forgotten(tmp_path / "bare" / "brain") == frozenset()
+    # What brainkit keeps but does not show (earlier captures) is not browsable.
+    kept = notes / ".captures" / "gone"
+    kept.mkdir(parents=True)
+    (kept / "abc123.md").write_text('---\ntitle: "Earlier"\n---\n\nEarlier text.\n')
+    assert "abc123" not in {n["slug"] for n in brain_notes(brain)}
+    assert read_brain_file(brain, "notes/records/.captures/gone/abc123.md") is None
+
+
 def test_read_brain_file_stays_inside_the_brain(tmp_path: Path) -> None:
     brain = tmp_path / "brain"
     (brain / "notes").mkdir(parents=True)

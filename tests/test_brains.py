@@ -148,6 +148,8 @@ def test_a_name_in_both_registries_is_refused(workspace: Any) -> None:
     with pytest.raises(ValueError, match="names both a brainkit workspace"):
         brains.resolve_brain("proj")
     assert [info.name for info in brains.list_brains()] == ["proj", "team"]
+    # A picker offers only what a name alone can reach.
+    assert [info.name for info in brains.selectable()] == ["team"]
 
 
 def test_a_run_fed_to_a_workspace_is_kept_as_bronze(root: Path, workspace: Any) -> None:

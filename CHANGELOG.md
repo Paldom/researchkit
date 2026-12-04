@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Web UI: the brain is picked, not typed.** The research form and "Save to
+  brain" on a finished run offer the brains that exist (brainkit workspaces and
+  shared brains) and "None", and start on the one used last. A typo can no
+  longer create a new, empty brain; create one from the sidebar, or with
+  `brainkit setup`.
+- "Save to brain" says when a run was only queued for the machine that owns the
+  brain, instead of "Added".
+
+### Fixed
+
+- The brain browser no longer shows a note its brainkit workspace was asked to
+  forget (`brainkit forget`): it honours the workspace's list, as every
+  brainkit reader does.
+- The brain routes of the HTTP API take a brain's name only, on every route: a
+  route parameter could reach the path-aware resolver the CLI uses.
+- The brain browser no longer lists or serves what a brain keeps in dot-folders
+  (a source's earlier captures).
+- A boosted run whose brain could not take it is no longer reported as a failed
+  run: the research is finished and on disk, the progress feed says the save
+  failed, and it can be saved again from the result.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
