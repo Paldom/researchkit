@@ -476,7 +476,7 @@ class TestHarnessPreset:
             "codex:gpt-6.2-sol@xhigh",
             "agy:gemini-4-hydrogen-high",
             "grokcli:grok-4.7",
-            "kimicli:kimi-code/k3",
+            "kimicli:kimi-code/k3.1-pro",
         ]
 
 

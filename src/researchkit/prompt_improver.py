@@ -36,9 +36,9 @@ class PromptImprover:
     DEFAULT_MODELS: ClassVar[dict[str, str]] = {
         "openai": "gpt-5.4-mini",
         "gemini": "gemini-3.8-flash",
-        "grok": "grok-4.6",
+        "grok": "grok-4.7",
         "perplexity": "sonar",
-        "glm": "glm-5.3",
+        "glm": "glm-5.4",
         "kimi": "kimi-k3",
     }
 

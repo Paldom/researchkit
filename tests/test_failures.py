@@ -222,9 +222,9 @@ class TestIntegrity:
         from researchkit.system_config import SystemConfigManager
 
         em = SystemConfigManager().resolve_effective_models("harness")
-        failed = ProviderResult("kimi", "kimicli:kimi-code/k3", "", error="usage limit")
+        failed = ProviderResult("kimi", em.kimi, "", error="usage limit")
         assert "failed" in (_stale_partial_reason(failed, em) or "")
-        ok = ProviderResult("kimi", "kimicli:kimi-code/k3", "text")
+        ok = ProviderResult("kimi", em.kimi, "text")
         assert _stale_partial_reason(ok, em) is None
         old = ProviderResult("grok", "grokcli:grok-4.6", "text")
         assert "model changed" in (_stale_partial_reason(old, em) or "")

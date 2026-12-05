@@ -1,6 +1,6 @@
 ---
 name: advise-max
-description: Asks the cutting-edge flagship of every logged-in coding-agent CLI at maximum reasoning effort (Claude Fable 5.2 @max, Codex GPT-6.2 Astra @ultra, Gemini 4 Hydrogen XHigh, Grok 4.7 @xhigh, Kimi K3) the same question, side by side — subscription auth, zero API keys. Use when the user wants the strongest possible second opinions, "ask the best models", "max-effort advice", "advise-max", or a hard question worth top-tier reasoning. Not for quick/cheap opinions (use advise), a synthesized answer (use council), or web research (use explore).
+description: Asks the cutting-edge flagship of every logged-in coding-agent CLI at maximum reasoning effort (Claude Fable 5.2 @max, Codex GPT-6.2 Astra @ultra, Gemini 4 Hydrogen XHigh, Grok 4.7 @xhigh, Kimi K3.1 Pro) the same question, side by side — subscription auth, zero API keys. Use when the user wants the strongest possible second opinions, "ask the best models", "max-effort advice", "advise-max", or a hard question worth top-tier reasoning. Not for quick/cheap opinions (use advise), a synthesized answer (use council), or web research (use explore).
 argument-hint: "<question>"
 ---
 
@@ -23,7 +23,7 @@ deserve it.
 
    `--max` is the flagship set — today `claude:claude-fable-5-2@max`,
    `codex:gpt-6.2-astra@ultra`, `agy:gemini-4-hydrogen-xhigh`,
-   `grokcli:grok-4.7@xhigh`, `kimicli:kimi-code/k3` — defined once as
+   `grokcli:grok-4.7@xhigh`, `kimicli:kimi-code/k3.1-pro` — defined once as
    `MAX_EFFORT_HARNESSES` in `src/researchkit/cli.py`. Change a flagship there
    and this skill, `advise --max` and `advise-session --max` all follow; pass
    `--harnesses <spec…>` instead of `--max` to override for one run.
@@ -44,12 +44,12 @@ pass `-m gpt-6.2-astra` with `model_reasoning_effort`, since an id like
 `ultra` is what this skill uses. Antigravity lists real ids (`agy models`
 prints `<id>\t<display name>`) and bakes the thinking level into the id, so
 pass `agy:gemini-4-hydrogen-xhigh` (Gemini 4 Hydrogen; `-high`, `-medium`
-and `-low` exist too, and `gemini-3.8-flash-high` is still listed) — no
+and `-low` exist too, and `gemini-3.8-flash-high` is no longer listed) — no
 quoting, and a `@high` suffix does nothing. The Grok CLI's effort ceiling rose to `xhigh` (`max` is still
 rejected: "use one of: xhigh, high, medium, low"); `grok models` offers
 `grok-4.7` (default since 2026-10-20), `grok-4.7-build-fast`, `grok-4.6` and
 `grok-4.5`. Kimi Code has no effort flag —
-`kimicli:kimi-code/k3` runs at the CLI config's `[thinking]` effort. Effort
+`kimicli:kimi-code/k3.1-pro` runs at the CLI config's `[thinking]` effort. Effort
 tiers and model ids drift — `uv run researchkit doctor --preset harness`
 catches dead pins in seconds, and when a member fails with an "unknown
 effort/model" error, trust the CLI's error text over these notes.

@@ -19,7 +19,7 @@ presets:
       gemini: agy:gemini-4-hydrogen-high
       grok: grokcli:grok-4.7
       claude: claude:claude-sonnet-5-5
-      kimi: kimicli:kimi-code/k3
+      kimi: kimicli:kimi-code/k3.1-pro
       summarizer: gemini-3.8-flash # cross-provider meta-summary
       site_summarizer: gemini-3.5-flash-lite
       improver: gpt-5.4-mini # topic improvement + keyword generation
@@ -41,16 +41,16 @@ A slot or council member is either a **plain API model id** or a **CLI-backed
 spec** that routes the step through a logged-in coding-agent CLI
 (subscription billing, no API key):
 
-| Spec                | Backend                      | Auth                | Example                                                     |
-| ------------------- | ---------------------------- | ------------------- | ----------------------------------------------------------- |
-| plain id            | provider API                 | API key from `.env` | `gpt-5.4-mini`, `grok-4.6`                                  |
-| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.2-sol`                                         |
-| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)       |
-| `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)                |
-| `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3`, `kimicli:kimi-code/kimi-for-coding` |
-| `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)             |
-| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-5`                   |
-| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-5` (opt-in only — slow, expensive)    |
+| Spec                | Backend                      | Auth                | Example                                                  |
+| ------------------- | ---------------------------- | ------------------- | -------------------------------------------------------- |
+| plain id            | provider API                 | API key from `.env` | `gpt-5.4-mini`, `grok-4.6`                               |
+| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.2-sol`                                      |
+| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)    |
+| `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)             |
+| `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3.1-pro`, `kimicli:kimi-code/k3`     |
+| `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)          |
+| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-5`                |
+| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-5` (opt-in only — slow, expensive) |
 
 Rules:
 

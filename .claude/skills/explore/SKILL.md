@@ -58,7 +58,7 @@ harness path trades breadth for depth (agents that actually read pages).
 
 Defaults come from the `harness` preset in `models.yaml` (providers
 codex:gpt-6.2-sol / agy:gemini-4-hydrogen-high / grokcli:grok-4.7 /
-kimicli:kimi-code/k3 / claude:claude-opus-5-5; site research off to keep
+kimicli:kimi-code/k3.1-pro / claude:claude-opus-5-5; site research off to keep
 the run zero-key). The preset is `harness_only`: a run whose LLM steps would
 bill an API is refused before it spends, and Claude only ever runs on the
 Claude Code login. `--preset <name>` swaps the whole model set.

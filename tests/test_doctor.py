@@ -374,8 +374,8 @@ class TestProbe:
         monkeypatch.setattr(council, "complete_via_spec", fake)
         results = {r.spec: r for r in doctor_mod.run_probe("harness")}
         assert len(calls) == len(set(calls))  # each distinct spec probed once
-        assert results["kimicli:kimi-code/k3"].status == "fail"
-        assert "quota" in results["kimicli:kimi-code/k3"].detail
+        assert results["kimicli:kimi-code/k3.1-pro"].status == "fail"
+        assert "quota" in results["kimicli:kimi-code/k3.1-pro"].detail
         assert results["agy:gemini-4-hydrogen-high"].status == "warn"
         assert results["codex:gpt-6.2-sol"].status == "ok"
         # API slots are not probed unless asked (they bill tokens)
