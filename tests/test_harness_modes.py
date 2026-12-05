@@ -455,12 +455,12 @@ class TestHarnessPreset:
         mgr = SystemConfigManager()
         em = replace(
             mgr.resolve_effective_models("harness"),
-            improver="gpt-5.4-mini",
+            improver="gpt-6-luna",
             glm="glm-5.3",
             claude="deep:claude-opus-5-5",  # /deep-research is still a harness
         )
-        assert em.api_billed_llm_slots(["claude"]) == ["improver=gpt-5.4-mini"]
-        with pytest.raises(ValueError, match=r"glm=glm-5\.3, improver=gpt-5\.4-mini"):
+        assert em.api_billed_llm_slots(["claude"]) == ["improver=gpt-6-luna"]
+        with pytest.raises(ValueError, match=r"glm=glm-5\.3, improver=gpt-6-luna"):
             refuse_api_billed_llm(em, ["claude", "glm"])
         # non-harness presets keep their API routes
         default = mgr.resolve_effective_models("default")
@@ -648,7 +648,7 @@ class TestSlotCliRouting:
         from researchkit.providers.github_provider import GitHubProvider
 
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        gh = GitHubProvider(model="codex:gpt-6.1-sol", improver_model="gpt-5.4-mini")
+        gh = GitHubProvider(model="codex:gpt-6.1-sol", improver_model="gpt-6-luna")
         assert gh.harness and gh.improver_model == "codex:gpt-6.1-sol"
         assert gh._search_openai_github("topic", 7) == ([], "")  # API phase skipped
         monkeypatch.setattr(gh, "_search_github_api", lambda kw, days: ([], []))

@@ -15,14 +15,14 @@ presets:
     providers: [] # run default when the caller names none (harness presets set theirs)
     site_research: null # true/false run default; null = on
     models:
-      openai: gpt-5.4-mini # provider slots — one per provider
+      openai: gpt-6-luna # provider slots — one per provider
       gemini: agy:gemini-4-hydrogen-high
       grok: grokcli:grok-4.7
       claude: claude:claude-sonnet-5-5
       kimi: kimicli:kimi-code/k3.1-pro
       summarizer: gemini-3.8-flash # cross-provider meta-summary
       site_summarizer: gemini-3.5-flash-lite
-      improver: gpt-5.4-mini # topic improvement + keyword generation
+      improver: gpt-6-luna # topic improvement + keyword generation
     reasoning_effort: medium # providers that support it
     perplexity_search_type: fast # fast | auto | pro
     tavily_search_depth: fast # basic | advanced | fast | ultra-fast
@@ -43,7 +43,7 @@ spec** that routes the step through a logged-in coding-agent CLI
 
 | Spec                | Backend                      | Auth                | Example                                                  |
 | ------------------- | ---------------------------- | ------------------- | -------------------------------------------------------- |
-| plain id            | provider API                 | API key from `.env` | `gpt-5.4-mini`, `grok-4.6`                               |
+| plain id            | provider API                 | API key from `.env` | `gpt-6-luna`, `grok-4.6`                                 |
 | `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.2-sol`                                      |
 | `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)    |
 | `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)             |

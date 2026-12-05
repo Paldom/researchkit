@@ -68,7 +68,7 @@ def test_pools() -> None:
     assert pool_for_spec("agy:gemini-3.8-flash-high") == "agy"
     assert pool_for_spec("grokcli:grok-4.7") == "grokcli"
     assert pool_for_spec("kimicli:kimi-code/k3") == "kimicli"
-    assert pool_for_spec("gpt-5.4-mini") == "openai-api"
+    assert pool_for_spec("gpt-6-luna") == "openai-api"
     assert pool_for_spec("gemini-3.8-flash") == "gemini-api"
     assert pool_for_spec("grok-4.6") == "grok-api"
     assert pool_for_spec("sonar") == "perplexity-api"
