@@ -1,5 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import {
+  BRAIN_NAME,
+  createBrain,
   improveTopic,
   setActivePreset,
   type ConfigResponse,
@@ -58,7 +60,11 @@ interface Props {
   onSubmit: (request: ResearchRequest) => void
   // The brains a run can feed: brainkit workspaces and shared brains.
   brains?: string[]
+  // Called after a brain was created here, so the rest of the page lists it.
+  onBrainsChanged?: () => void
 }
+
+const NEW_BRAIN = '\u0000new'
 
 const BRAIN_KEY = 'researchkit.brain'
 
@@ -79,7 +85,13 @@ export function rememberBrain(name: string): void {
   }
 }
 
-export default function ResearchForm({ config, running, onSubmit, brains = [] }: Props) {
+export default function ResearchForm({
+  config,
+  running,
+  onSubmit,
+  brains = [],
+  onBrainsChanged,
+}: Props) {
   const [topic, setTopic] = useState('')
   const [days, setDays] = useState(7)
   const [providers, setProviders] = useState<string[]>(config.default_providers)
@@ -90,6 +102,10 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
   const [siteResearch, setSiteResearch] = useState(true)
   const [sites, setSites] = useState<string[]>(config.default_sites)
   const [chosenBrain, setChosenBrain] = useState(rememberedBrain)
+  // Brains created here, offered at once: the parent's list arrives a moment later.
+  const [createdBrains, setCreatedBrains] = useState<string[]>([])
+  const [newBrain, setNewBrain] = useState<string | null>(null) // null = not creating
+  const [brainError, setBrainError] = useState<string | null>(null)
   const [improving, setImproving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -102,7 +118,31 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
 
   const daysValid = Number.isFinite(days) && days >= 1 && days <= MAX_DAYS
   // Only a brain that still exists is used: a remembered one may be gone.
-  const brainName = brains.includes(chosenBrain) ? chosenBrain : ''
+  const allBrains = [...brains, ...createdBrains.filter((b) => !brains.includes(b))]
+  const brainName = allBrains.includes(chosenBrain) ? chosenBrain : ''
+  const newBrainValid = newBrain !== null && BRAIN_NAME.test(newBrain.trim())
+
+  function chooseBrain(name: string) {
+    setChosenBrain(name)
+    rememberBrain(name)
+  }
+
+  async function handleCreateBrain() {
+    if (newBrain === null || !newBrainValid) return
+    const name = newBrain.trim()
+    setBrainError(null)
+    try {
+      if (!allBrains.includes(name)) {
+        await createBrain(name)
+        setCreatedBrains((prev) => [...prev, name])
+        onBrainsChanged?.()
+      }
+      chooseBrain(name)
+      setNewBrain(null)
+    } catch {
+      setBrainError('Could not create the brain.')
+    }
+  }
   const sourcesDisabled = boost || running
   const harnessAvailable = config.presets.includes('harness')
   // ponytail: harness overrides are derived, not stored — toggling off restores prior selections.
@@ -286,21 +326,59 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
         </label>
         <select
           id="brain"
-          value={brainName}
+          value={newBrain !== null ? NEW_BRAIN : brainName}
           disabled={running}
           onChange={(e) => {
-            setChosenBrain(e.target.value)
-            rememberBrain(e.target.value)
+            setBrainError(null)
+            if (e.target.value === NEW_BRAIN) {
+              setNewBrain('')
+            } else {
+              setNewBrain(null)
+              chooseBrain(e.target.value)
+            }
           }}
           className={`w-64 ${inputClass}`}
         >
           <option value="">None (keep this run out of every brain)</option>
-          {brains.map((b) => (
+          {allBrains.map((b) => (
             <option key={b} value={b}>
               {b}
             </option>
           ))}
+          <option value={NEW_BRAIN}>+ New brain…</option>
         </select>
+        {newBrain !== null && (
+          <span className="ml-2 inline-flex gap-1.5">
+            <input
+              aria-label="New brain name"
+              autoFocus
+              value={newBrain}
+              onChange={(e) => setNewBrain(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter creates the brain; it must not start the research.
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void handleCreateBrain()
+                }
+              }}
+              placeholder="lowercase-name"
+              className={`w-40 ${inputClass}`}
+            />
+            <button
+              type="button"
+              onClick={() => void handleCreateBrain()}
+              disabled={!newBrainValid}
+              className={smallButtonClass}
+            >
+              Create
+            </button>
+          </span>
+        )}
+        {brainError && (
+          <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+            {brainError}
+          </p>
+        )}
         <p className="mt-1 text-xs text-neutral-500">
           {brainName
             ? `this run starts from what ${brainName} already knows and is saved into it when it finishes`
@@ -548,7 +626,13 @@ export default function ResearchForm({ config, running, onSubmit, brains = [] }:
 
       <button
         type="submit"
-        disabled={running || !topic.trim() || effectiveProviders.length === 0 || !daysValid}
+        disabled={
+          running ||
+          !topic.trim() ||
+          effectiveProviders.length === 0 ||
+          !daysValid ||
+          newBrain !== null
+        }
         className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white
           hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
       >
