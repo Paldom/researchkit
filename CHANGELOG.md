@@ -9,12 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **GLM on a subscription: `pi:<model>`.** The glm slot can run through the pi
+  coding agent on the GLM Coding Plan (`pi auth login zai`) instead of the
+  z.ai API. pi has no web search of its own, so research gets z.ai's two MCP
+  tools (search and page reader) and no others. Each call uses a throwaway pi
+  config directory and the key pi stored, passed by environment only.
+  `researchkit doctor` checks the login and that the model is listed.
+
 - **Web UI: "+ New brain…" in the brain dropdown.** The research form's brain
   list ends with an option that asks for a name, creates the brain and selects
   it. Creating is still a deliberate step: the run cannot start while a name is
   half-typed.
   "Save to brain" on a finished run has the same option: Save creates the
   brain and saves the run into it.
+
+### Changed
+
+- The `harness` preset runs GLM as `pi:glm-5.4` and includes `glm` in its
+  default providers, so `explore` now uses six CLI harnesses and needs pi
+  signed in to z.ai. `harness-fast` is unchanged. A plain GLM id is still
+  refused by a `harness_only` preset.
 
 ## [0.4.0] - 2026-12-04
 

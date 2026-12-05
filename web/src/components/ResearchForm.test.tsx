@@ -14,7 +14,7 @@ const ALL_PROVIDERS = [
   'glm',
 ]
 
-// The set harness mode locks to: the five CLI harnesses plus every keyless
+// The set harness mode locks to: the six CLI harnesses plus every keyless
 // provider. Kept in step with HARNESS_FALLBACK in ResearchForm.tsx. Not added
 // to ALL_PROVIDERS: that fixture is what the *config* reports, and other tests
 // assert exact payloads built from it.
@@ -24,6 +24,7 @@ const HARNESS_SET = [
   'grok',
   'claude',
   'kimi',
+  'glm',
   'hackernews',
   'skillsh',
   'arxiv',

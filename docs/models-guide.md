@@ -48,6 +48,7 @@ spec** that routes the step through a logged-in coding-agent CLI
 | `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)       |
 | `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)                |
 | `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3`, `kimicli:kimi-code/kimi-for-coding` |
+| `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)             |
 | `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-5`                   |
 | `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-5` (opt-in only — slow, expensive)    |
 
@@ -71,6 +72,12 @@ Rules:
   `claude:claude-opus-5-5@xhigh`, `grokcli:grok-4.7@xhigh`. Antigravity bakes
   effort into the model id (`-high`/`-medium`/`-low`); Kimi Code takes it
   from its own config.toml `[thinking]`.
+- **`pi:` is the GLM Coding Plan.** pi has no web search of its own, so the
+  research slot gets z.ai's two MCP tools (search and page reader) and
+  nothing else: no shell, no file tool. Each call runs in a throwaway pi
+  config directory, so your own pi settings, extensions and MCP servers are
+  not used. The key is the one `pi auth login zai` stored; a `ZAI_API_KEY`
+  in `.env` is not used for it.
 - CLI-backed specs work in **every slot**: provider slots, council
   members/boss, `summarizer`, `site_summarizer`, and `improver` (prefer
   codex/agy/grokcli in summary slots; `claude:` runs under the default $3

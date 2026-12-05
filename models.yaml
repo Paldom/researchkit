@@ -139,11 +139,11 @@ presets:
     claude_max_budget: 5.0
 
   harness:
-    description: Subscription-only — every LLM step runs on logged-in CLI harnesses (Codex, Antigravity, Grok CLI, Kimi Code CLI, Claude Code); search APIs (Perplexity, Tavily, Exa) stay allowed. Used by `advise`/`council`/`explore` and the UI's "harness only" mode.
+    description: Subscription-only — every LLM step runs on logged-in CLI harnesses (Codex, Antigravity, Grok CLI, Kimi Code CLI, pi, Claude Code); search APIs (Perplexity, Tavily, Exa) stay allowed. Used by `advise`/`council`/`explore` and the UI's "harness only" mode.
     # Refuse, before any spend, a run whose LLM steps would bill an API (see
     # `harness_only` in docs/models-guide.md); `researchkit doctor` reports it.
     harness_only: true
-    # Run defaults when the caller names none: the five CLI harnesses plus the
+    # Run defaults when the caller names none: the six CLI harnesses plus the
     # keyless sources, and no keyword site research (Exa + plugin connectors).
     providers:
       [
@@ -152,6 +152,7 @@ presets:
         grok,
         claude,
         kimi,
+        glm,
         hackernews,
         skillsh,
         arxiv,
@@ -167,7 +168,7 @@ presets:
       tavily: tavily-search # unused
       claude: claude:claude-opus-5-5 # Claude Code CLI, Claude subscription
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
-      glm: glm-5.3 # API only, no harness route: a harness_only run refuses it
+      glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan (`pi --list-models zai` lists ids); web search via z.ai's MCP servers
       kimi: kimicli:kimi-code/k3 # Kimi Code CLI, kimi.com subscription
       summarizer: codex:gpt-6.2-sol # meta-summary via CLI (no API key; codex handles long prompts reliably)
       site_summarizer: codex:gpt-6.2-sol # CLI too (site research off by default in harness flows; connector SEARCH keys still apply if enabled)
@@ -215,7 +216,7 @@ presets:
       tavily: tavily-search # unused
       claude: claude:claude-sonnet-5-5 # the writers (report body, then lead + article) run here
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex
-      glm: glm-5.3 # API only: a harness_only run refuses it
+      glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan; not in this preset's provider set
       kimi: kimicli:kimi-code/k3
       summarizer: codex:gpt-6.2-sol # one long-prompt completion, not a research loop: fast enough
       site_summarizer: codex:gpt-6.2-sol

@@ -67,6 +67,11 @@ if TYPE_CHECKING:
     from researchkit.providers.perplexity_provider import (
         PerplexityProvider,
     )
+    from researchkit.providers.pi_provider import (
+        PiProvider,
+        is_pi_model,
+        pi_underlying_model,
+    )
     from researchkit.providers.tavily_provider import (
         TavilyProvider,
     )
@@ -100,6 +105,9 @@ _EXPORTS: dict[str, str] = {
     "is_kimicli_model": "researchkit.providers.kimicli_provider",
     "kimicli_underlying_model": "researchkit.providers.kimicli_provider",
     "OpenAIProvider": "researchkit.providers.openai_provider",
+    "PiProvider": "researchkit.providers.pi_provider",
+    "is_pi_model": "researchkit.providers.pi_provider",
+    "pi_underlying_model": "researchkit.providers.pi_provider",
     "PerplexityProvider": "researchkit.providers.perplexity_provider",
     "TavilyProvider": "researchkit.providers.tavily_provider",
 }
@@ -132,6 +140,7 @@ __all__ = [
     "KimiProvider",
     "OpenAIProvider",
     "PerplexityProvider",
+    "PiProvider",
     "ProviderResult",
     "Source",
     "SourceType",
@@ -148,5 +157,7 @@ __all__ = [
     "is_grokcli_model",
     "is_kimi_model",
     "is_kimicli_model",
+    "is_pi_model",
     "kimicli_underlying_model",
+    "pi_underlying_model",
 ]
