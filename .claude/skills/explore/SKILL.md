@@ -1,6 +1,6 @@
 ---
 name: explore
-description: Runs boosted multi-provider web research entirely on logged-in CLI subscriptions (Claude Code, Codex, Antigravity, Grok CLI, Kimi Code CLI) - a council refines and decomposes the topic, parallel sub-investigations research it with web search, and a super-summary synthesizes; zero API keys. Use when the user wants deep research without API costs, "research this on my subscriptions", "harness-only research", "explore this topic", or a cited report while API keys are unavailable. Not for quick lookups (takes 15-30 minutes) or single-model questions (use advise/council).
+description: Runs boosted multi-provider web research entirely on logged-in CLI subscriptions (Claude Code, Codex, Antigravity, Grok CLI, Kimi Code CLI, pi) - a council refines and decomposes the topic, parallel sub-investigations research it with web search, and a super-summary synthesizes; zero API keys. Use when the user wants deep research without API costs, "research this on my subscriptions", "harness-only research", "explore this topic", or a cited report while API keys are unavailable. Not for quick lookups (takes 15-30 minutes) or single-model questions (use advise/council).
 argument-hint: "<topic>"
 ---
 
@@ -10,7 +10,7 @@ argument-hint: "<topic>"
 
 The full researchkit boost pipeline with every step on subscription CLI
 harnesses: the council (5 harnesses) refines the topic and decomposes it into
-sub-investigations; each sub-project researches with the five CLI providers
+sub-investigations; each sub-project researches with the six CLI providers
 (web search included); summaries and the cross-cutting super-summary run
 through CLIs too. No API key is read at any step.
 
@@ -72,6 +72,6 @@ Claude Code login. `--preset <name>` swaps the whole model set.
   not the run — Claude Code and the Grok CLI carry the depth today. Each
   harness call gets a 30-minute budget (`RESEARCHKIT_CLI_TIMEOUT=<seconds>`
   overrides), so slow agents finish rather than time out.
-- All five CLIs must be signed in; there is no API fallback by design.
+- All six CLIs must be signed in (pi: `pi auth login zai`); there is no API fallback by design.
 - Budget note: a boosted run is many harness invocations against your
   subscriptions — don't loop it casually.

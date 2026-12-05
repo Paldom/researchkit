@@ -149,7 +149,7 @@ def brain_context(brain: str, query: str, limit: int = 8) -> list[dict[str, Any]
 
 # --- explore: boosted, subscription-only research -------------------------
 #
-# The five logged-in coding-agent CLIs plus every keyless provider — the same
+# The six logged-in coding-agent CLIs plus every keyless provider — the same
 # set `researchkit explore` uses, so a remote explore costs exactly what a local
 # one does (nothing beyond the subscriptions already paid for).
 _EXPLORE_PRESET = "harness"

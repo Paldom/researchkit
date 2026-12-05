@@ -237,6 +237,17 @@ def _check_spec(slot: str, spec: str, probe: _CliProbe) -> CheckResult:
             "kimi", "installed (auth not verifiable; aliases live in config.toml)"
         )
         return CheckResult(slot, spec, status, detail)
+    from researchkit.providers.pi_provider import is_pi_model, pi_underlying_model
+
+    if is_pi_model(base):
+        status, detail = probe.check_listable(
+            "pi", ["--list-models", "zai"], pi_underlying_model(base)
+        )
+        if status == "ok":
+            ready, _ = probe.model_list("pi", ["auth", "check", "--provider", "zai"])
+            if not ready:
+                status, detail = "fail", "pi has no z.ai login (pi auth login zai)"
+        return CheckResult(slot, spec, status, detail)
     if base.lower().startswith(("claude", "deep")):
         status, detail = probe.check_claude_auth()
         return CheckResult(slot, spec, status, detail)

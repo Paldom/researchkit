@@ -100,7 +100,7 @@ Steps:
 
 1. List what each CLI offers today (no model calls, free): `grok models`,
    `agy models`, codex reads `~/.codex/models_cache.json` (slug +
-   `supported_reasoning_levels`), kimi aliases live in its `config.toml`.
+   `supported_reasoning_levels`), kimi aliases live in its `config.toml`, `pi --list-models zai`.
    Claude Code has no list — ids come from Anthropic's model docs.
 2. Edit the pins above. Effort is `@<tier>`, never part of the id (except
    agy, which bakes it into the id).

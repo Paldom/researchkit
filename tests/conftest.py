@@ -57,7 +57,7 @@ def _no_network_archiving(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-_HARNESS_CLIS = frozenset({"claude", "codex", "grok", "kimi", "agy"})
+_HARNESS_CLIS = frozenset({"claude", "codex", "grok", "kimi", "agy", "pi"})
 
 
 @pytest.fixture(autouse=True)

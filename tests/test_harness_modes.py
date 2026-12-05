@@ -43,6 +43,8 @@ class TestEffortSpec:
             "grokcli:grok-4.5",
             "kimicli:kimi-code/k3",
             "kimicli",
+            "pi:glm-5.4",
+            "pi",
             "codex",
             "claude",
         ):
@@ -365,7 +367,7 @@ class TestExploreCommand:
         assert cli.cmd_explore(args, service=None) == 0
         assert captured["topic"] == "agent memory"
         assert captured["boost"] is True
-        # The five CLI harnesses plus every keyless provider: adding those keeps
+        # The six CLI harnesses plus every keyless provider: adding those keeps
         # explore's "no API keys" promise while widening coverage.
         assert captured["providers"] == [
             "openai",
@@ -373,6 +375,7 @@ class TestExploreCommand:
             "grok",
             "claude",
             "kimi",
+            "glm",
             "hackernews",
             "skillsh",
             "arxiv",
@@ -413,7 +416,15 @@ class TestHarnessPreset:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         # every slot the harness flows actually use routes to a CLI
-        for spec in (em.openai, em.gemini, em.grok, em.claude, em.kimi, em.summarizer):
+        for spec in (
+            em.openai,
+            em.gemini,
+            em.grok,
+            em.claude,
+            em.kimi,
+            em.glm,
+            em.summarizer,
+        ):
             assert is_cli_backed_spec(spec), spec
         for member in em.council_members:
             assert is_cli_backed_spec(member), member
@@ -421,14 +432,19 @@ class TestHarnessPreset:
 
     @pytest.mark.parametrize("preset", ["harness", "harness-fast"])
     def test_harness_only_every_llm_step_is_a_harness(self, preset: str) -> None:
+        from dataclasses import replace
+
         from researchkit.system_config import SystemConfigManager
 
         em = SystemConfigManager().resolve_effective_models(preset)
         assert em.harness_only and em.to_dict()["harness_only"] is True
-        research = ["openai", "gemini", "grok", "claude", "kimi", "github"]
-        # search APIs (perplexity/tavily) are allowed; glm has no harness route
+        research = ["openai", "gemini", "grok", "claude", "kimi", "glm", "github"]
+        # search APIs (perplexity/tavily) are allowed; glm runs on pi
         assert em.api_billed_llm_slots([*research, "perplexity", "tavily"]) == []
-        assert em.api_billed_llm_slots(["glm"]) == ["glm=glm-5.3"]
+        assert em.glm == "pi:glm-5.4"
+        # ... and a plain GLM id would still bill the z.ai API.
+        api = replace(em, glm="glm-5.3")
+        assert api.api_billed_llm_slots(["glm"]) == ["glm=glm-5.3"]
 
     def test_api_billed_steps_are_refused_before_spend(self) -> None:
         from dataclasses import replace
@@ -440,6 +456,7 @@ class TestHarnessPreset:
         em = replace(
             mgr.resolve_effective_models("harness"),
             improver="gpt-5.4-mini",
+            glm="glm-5.3",
             claude="deep:claude-opus-5-5",  # /deep-research is still a harness
         )
         assert em.api_billed_llm_slots(["claude"]) == ["improver=gpt-5.4-mini"]

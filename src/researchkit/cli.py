@@ -449,7 +449,7 @@ Site Research (optional):
         nargs="+",
         default=None,
         help=(
-            "Override the provider set (default: the five CLI harnesses plus "
+            "Override the provider set (default: the six CLI harnesses plus "
             "the keyless hackernews/skillsh/openalex providers)"
         ),
     )
@@ -1890,14 +1890,14 @@ def cmd_council(args) -> int:
 def cmd_explore(args, service: SocialResearchService) -> int:
     """Handle 'explore': boosted research on the subscription-only preset.
 
-    Providers are the five CLI harnesses; site research is off (its keyword
+    Providers are the six CLI harnesses; site research is off (its keyword
     synthesis and Exa connector are API-key paths). Everything else is the
     normal boost pipeline.
     """
     args.boost = True
-    # The five CLI harnesses, plus every provider that needs no API key —
+    # The six CLI harnesses, plus every provider that needs no API key —
     # they cost nothing and keep explore's zero-key guarantee intact.
-    # The preset's declared zero-key set (harness: the five CLIs plus the
+    # The preset's declared zero-key set (harness: the six CLIs plus the
     # keyless sources). A preset that declares none falls back to harness's,
     # so explore stays subscription-only whatever --preset says.
     from researchkit.system_config import SystemConfigManager

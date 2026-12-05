@@ -10,6 +10,7 @@ Members are model specs and may be CLI-backed:
   - ``agy`` / ``agy:<model>``       -> Antigravity CLI (``agy --print``)
   - ``grokcli`` / ``grokcli:<model>`` -> Grok CLI (``grok -p``), no web search
   - ``kimicli`` / ``kimicli:<alias>`` -> Kimi Code CLI (``kimi -p``)
+  - ``pi`` / ``pi:<model>``         -> pi coding agent (``pi -p``, GLM Coding Plan)
   - ``claude`` / ``claude:<model>``  -> Claude Code CLI (``claude -p``), no web
     tools (bare ``claude-*`` model ids are the legacy spelling of the same route)
   - plain API ids (gpt-*, gemini-*, grok*, sonar*, glm-*, kimi-*) -> the
@@ -246,6 +247,7 @@ def is_cli_backed_spec(spec: str | None) -> bool:
     from researchkit.providers.codex_provider import is_codex_model
     from researchkit.providers.grokcli_provider import is_grokcli_model
     from researchkit.providers.kimicli_provider import is_kimicli_model
+    from researchkit.providers.pi_provider import is_pi_model
 
     base, _ = split_effort_spec(spec)
     return (
@@ -254,6 +256,7 @@ def is_cli_backed_spec(spec: str | None) -> bool:
         or is_antigravity_model(base)
         or is_grokcli_model(base)
         or is_kimicli_model(base)
+        or is_pi_model(base)
     )
 
 
@@ -307,6 +310,7 @@ def _complete_via_spec(
 
     ``codex:<m>`` -> Codex CLI, ``agy:<m>`` -> Antigravity CLI,
     ``grokcli:<m>`` -> Grok CLI, ``kimicli:<m>`` -> Kimi Code CLI,
+    ``pi:<m>`` -> pi (GLM Coding Plan),
     ``claude*`` -> Claude Code CLI, anything else -> the provider API. A
     ``@<effort>`` suffix sets per-call reasoning effort where the backend
     supports it (codex, grokcli, claude; the Antigravity and Kimi Code CLIs
@@ -360,6 +364,16 @@ def _complete_via_spec(
             model=kimicli_underlying_model(spec), reasoning_effort=effort
         )
         text, _ = kimicli._exec(combined, web_search=False, label=label)
+        return text
+    from researchkit.providers.pi_provider import (
+        PiProvider,
+        is_pi_model,
+        pi_underlying_model,
+    )
+
+    if is_pi_model(spec):
+        pi = PiProvider(model=pi_underlying_model(spec), reasoning_effort=effort)
+        text, _ = pi._exec(combined, web_search=False, label=label)
         return text
     if spec.lower().startswith("claude"):
         # Canonical harness-pattern spec `claude:<model>` (model passed to

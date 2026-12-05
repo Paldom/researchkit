@@ -125,6 +125,25 @@ class TestSpecRouting:
         assert _check_spec("claude", "claude:claude-opus-5", probe).status == "ok"
         assert _check_spec("claude", "deep:claude-sonnet-5", probe).status == "ok"
 
+    def test_pi_spec_needs_a_listed_model_and_a_zai_login(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(doctor_mod.shutil, "which", lambda b: f"/bin/{b}")
+        login = {"code": 0}
+
+        def run(cmd: list[str], **k: object) -> object:
+            if cmd[1] == "auth":
+                return _proc(login["code"], stdout="ready")
+            return _proc(0, stdout="zai  glm-5.3  1M\nzai  glm-5.4  1M\n")
+
+        monkeypatch.setattr(doctor_mod, "run_subprocess", run)
+        assert _check_spec("glm", "pi:glm-5.4", _CliProbe()).status == "ok"
+        dead = _check_spec("glm", "pi:glm-9", _CliProbe())
+        assert dead.status == "fail" and "not in" in dead.detail
+        login["code"] = 1
+        out = _check_spec("glm", "pi:glm-5.4", _CliProbe())
+        assert out.status == "fail" and "pi auth login zai" in out.detail
+
     def test_plain_id_routes_to_key_check(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -274,6 +293,7 @@ class TestHarnessOnly:
         em = replace(
             SystemConfigManager().resolve_effective_models("harness"),
             summarizer="gemini-3.8-flash",
+            glm="glm-5.3",
         )
         results = [CheckResult("glm", "glm-5.3", "ok", "ZAI_API_KEY set")]
         out = {r.slot: r for r in doctor_mod._apply_harness_only(em, results)}

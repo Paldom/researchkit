@@ -15,7 +15,7 @@ const DAY_PRESETS = [7, 30, 90, 180, 365]
 const SOURCE_TABS = ['Files', 'Links', 'Text'] as const
 type SourceTab = (typeof SOURCE_TABS)[number]
 
-// Fallback when the backend predates preset_providers: the five CLI
+// Fallback when the backend predates preset_providers: the six CLI
 // harnesses plus every keyless provider (models.yaml's harness preset).
 const HARNESS_FALLBACK = [
   'openai',
@@ -23,6 +23,7 @@ const HARNESS_FALLBACK = [
   'grok',
   'claude',
   'kimi',
+  'glm',
   'hackernews',
   'skillsh',
   'arxiv',
