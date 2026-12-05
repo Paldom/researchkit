@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConfigResponse } from '../lib/api'
 import ResearchForm from './ResearchForm'
@@ -136,7 +136,7 @@ describe('ResearchForm', () => {
     )
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
     const brain = screen.getByLabelText('Brain') as HTMLSelectElement
-    expect([...brain.options].map((o) => o.value)).toEqual(['', 'team', 'acme'])
+    expect([...brain.options].map((o) => o.text).slice(1)).toEqual(['team', 'acme', '+ New brain…'])
     expect(brain.value).toBe('')
 
     fireEvent.change(brain, { target: { value: 'acme' } })
@@ -295,5 +295,42 @@ describe('ResearchForm', () => {
 
     rerender(<ResearchForm config={config} running={true} onSubmit={noop} />)
     expect(screen.getByRole('button', { name: 'Researching…' })).toHaveProperty('disabled', true)
+  })
+
+  it('creates a brain from the dropdown and selects it', async () => {
+    localStorage.clear()
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ name: 'fresh' })))
+    vi.stubGlobal('fetch', fetchMock)
+    const onSubmit = vi.fn()
+    const onBrainsChanged = vi.fn()
+    render(
+      <ResearchForm
+        config={config}
+        running={false}
+        onSubmit={onSubmit}
+        brains={['team']}
+        onBrainsChanged={onBrainsChanged}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'a topic' } })
+    const brain = screen.getByLabelText('Brain') as HTMLSelectElement
+    fireEvent.change(brain, { target: { value: brain.options[brain.options.length - 1].value } })
+    const start = screen.getByRole('button', { name: 'Start research' }) as HTMLButtonElement
+    expect(start.disabled).toBe(true) // a half-named brain must not be dropped silently
+
+    const name = screen.getByLabelText('New brain name')
+    const create = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement
+    fireEvent.change(name, { target: { value: 'Not Valid' } })
+    expect(create.disabled).toBe(true)
+    fireEvent.change(name, { target: { value: 'fresh' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+
+    await waitFor(() => expect(brain.value).toBe('fresh'))
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(onBrainsChanged).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
+    fireEvent.click(start)
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: 'fresh' }))
+    vi.unstubAllGlobals()
   })
 })

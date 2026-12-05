@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Web UI: "+ New brain…" in the brain dropdown.** The research form's brain
+  list ends with an option that asks for a name, creates the brain and selects
+  it. Creating is still a deliberate step: the run cannot start while a name is
+  half-typed.
+  "Save to brain" on a finished run has the same option: Save creates the
+  brain and saves the run into it.
+
 ## [0.4.0] - 2026-12-04
 
 ### Changed

@@ -211,6 +211,7 @@ export default function App() {
                   running={running}
                   onSubmit={startRun}
                   brains={brains.map((b) => b.name)}
+                  onBrainsChanged={refreshBrains}
                 />
               </div>
             )}
