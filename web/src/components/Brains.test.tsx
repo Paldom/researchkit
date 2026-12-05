@@ -79,4 +79,24 @@ describe('AddToBrain', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/Queued for team/)).toBeTruthy()
   })
+
+  it('creates a new brain and saves the project into it in one step', async () => {
+    const fetchMock = mockFetch()
+    const onAdded = vi.fn()
+    render(<AddToBrain project="run-1" brains={brains} onAdded={onAdded} />)
+    const select = screen.getByLabelText('Save to brain') as HTMLSelectElement
+    fireEvent.change(select, { target: { value: select.options[select.options.length - 1].value } })
+    const save = screen.getByRole('button', { name: 'Save' })
+    fireEvent.change(screen.getByLabelText('New brain name'), { target: { value: 'Bad!' } })
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('New brain name'), { target: { value: 'fresh' } })
+    fireEvent.click(save)
+
+    expect(await screen.findByText('Saved to fresh.')).toBeTruthy()
+    expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      '/api/brains',
+      '/api/brains/fresh/ingest',
+    ])
+    expect(onAdded).toHaveBeenCalled()
+  })
 })

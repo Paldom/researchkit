@@ -80,19 +80,36 @@ interface AddProps {
   onAdded: () => void
 }
 
-/** Save a finished project into one of the brains that exist. */
+const NEW_BRAIN = '\u0000new'
+
+/** Save a finished project into a brain that exists, or into a new one. */
 export function AddToBrain({ project, brains, onAdded }: AddProps) {
   const [chosen, setChosen] = useState(rememberedBrain)
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const target = brains.some((b) => b.name === chosen) ? chosen : ''
+  const [newName, setNewName] = useState<string | null>(null) // null = not creating
+  const exists = (name: string) => brains.some((b) => b.name === name)
+  const target = newName !== null ? newName.trim() : exists(chosen) ? chosen : ''
+  const ready = newName !== null ? BRAIN_NAME.test(target) : Boolean(target)
 
   async function add(e: FormEvent) {
     e.preventDefault()
-    if (!target) return
+    if (!ready) return
     setBusy(true)
     setStatus(null)
     try {
+      if (newName !== null && !exists(target)) await createBrain(target)
+    } catch {
+      setStatus('Could not create the brain.')
+      setBusy(false)
+      return
+    }
+    try {
+      if (newName !== null) {
+        setChosen(target)
+        rememberBrain(target)
+        setNewName(null)
+      }
       const reports = await addToBrain(target, [project])
       const queued =
         Array.isArray(reports) && reports.some((r) => (r as { queued?: boolean }).queued)
@@ -113,10 +130,15 @@ export function AddToBrain({ project, brains, onAdded }: AddProps) {
     <form onSubmit={(e) => void add(e)} className="mb-4 flex flex-wrap items-center gap-1.5">
       <select
         aria-label="Save to brain"
-        value={target}
+        value={newName !== null ? NEW_BRAIN : target}
         onChange={(e) => {
-          setChosen(e.target.value)
-          rememberBrain(e.target.value)
+          if (e.target.value === NEW_BRAIN) {
+            setNewName('')
+          } else {
+            setNewName(null)
+            setChosen(e.target.value)
+            rememberBrain(e.target.value)
+          }
         }}
         className={`max-w-56 ${inputClass}`}
       >
@@ -126,8 +148,19 @@ export function AddToBrain({ project, brains, onAdded }: AddProps) {
             {b.name}
           </option>
         ))}
+        <option value={NEW_BRAIN}>+ New brain…</option>
       </select>
-      <button type="submit" disabled={busy || !target} className={buttonClass}>
+      {newName !== null && (
+        <input
+          aria-label="New brain name"
+          autoFocus
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="lowercase-name"
+          className={`max-w-40 ${inputClass}`}
+        />
+      )}
+      <button type="submit" disabled={busy || !ready} className={buttonClass}>
         {busy ? 'Saving…' : 'Save'}
       </button>
       {status && <span className="text-xs text-neutral-500">{status}</span>}
