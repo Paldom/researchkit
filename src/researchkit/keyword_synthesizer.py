@@ -75,7 +75,7 @@ class KeywordSynthesizer:
        appear across multiple providers.
     """
 
-    DEFAULT_MODEL = "gpt-5.4-mini"
+    DEFAULT_MODEL = "gpt-6-luna"
 
     def __init__(self, model: str | None = None) -> None:
         """

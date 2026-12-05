@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default providers, so `explore` now uses six CLI harnesses and needs pi
   signed in to z.ai. `harness-fast` is unchanged. A plain GLM id is still
   refused by a `harness_only` preset.
+- Model pins, checked against each CLI and API model list on 2026-12-05:
+  `harness-fast` moves its Gemini slot and council member to
+  `agy:gemini-4-hydrogen-medium` (`agy models` no longer lists
+  `gemini-3.8-flash-high`, so the old pin was dead); Kimi Code is
+  `kimi-code/k3.1-pro` in the `harness` preset and the flagship set; the API
+  presets and built-in defaults move to `grok-4.7`, `glm-5.4`,
+  `claude-haiku-5-5` and, for the OpenAI small tier, `gpt-6-luna` (was
+  `gpt-5.4-mini` and `gpt-5.4-nano`; no 6.1 or 6.2 Luna is listed).
 
 ## [0.4.0] - 2026-12-04
 

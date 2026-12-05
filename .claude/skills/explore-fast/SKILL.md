@@ -15,14 +15,14 @@ every step is picked for time-value. Providers run concurrently, so a run is
 exactly as slow as its slowest member — and two members are outliers. Measured
 on this machine's harness runs (about 120 samples per slot):
 
-| Slot                               | Median  | p90     | Here?                                 |
-| ---------------------------------- | ------- | ------- | ------------------------------------- |
-| openai (codex research)            | 30 min  | 40 min  | no — the outlier                      |
-| claude (opus-5 at max effort)      | 11 min  | 33 min  | not as a researcher; Sonnet writes    |
-| kimi (kimicli:kimi-code/k3)        | 4 min   | 10 min  | yes                                   |
-| gemini (agy:gemini-3.8-flash-high) | 1 min   | 18 min  | yes                                   |
-| grok (grokcli:grok-4.6)            | 1 min   | 32 min  | yes — the tail is what the cap is for |
-| keyless (hackernews, skillsh, …)   | seconds | seconds | yes                                   |
+| Slot                                                                                | Median  | p90     | Here?                                 |
+| ----------------------------------------------------------------------------------- | ------- | ------- | ------------------------------------- |
+| openai (codex research)                                                             | 30 min  | 40 min  | no — the outlier                      |
+| claude (opus-5 at max effort)                                                       | 11 min  | 33 min  | not as a researcher; Sonnet writes    |
+| kimi (kimicli:kimi-code/k3)                                                         | 4 min   | 10 min  | yes                                   |
+| gemini (was agy:gemini-3.8-flash-high; now gemini-4-hydrogen-medium, not yet timed) | 1 min   | 18 min  | yes                                   |
+| grok (grokcli:grok-4.6)                                                             | 1 min   | 32 min  | yes — the tail is what the cap is for |
+| keyless (hackernews, skillsh, …)                                                    | seconds | seconds | yes                                   |
 
 Two levers do the work: the `harness-fast` preset in `models.yaml` (no Codex
 research, `claude-sonnet-5-5` for the report writers, a council without Codex,

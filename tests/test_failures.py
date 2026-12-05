@@ -68,7 +68,7 @@ def test_pools() -> None:
     assert pool_for_spec("agy:gemini-3.8-flash-high") == "agy"
     assert pool_for_spec("grokcli:grok-4.7") == "grokcli"
     assert pool_for_spec("kimicli:kimi-code/k3") == "kimicli"
-    assert pool_for_spec("gpt-5.4-mini") == "openai-api"
+    assert pool_for_spec("gpt-6-luna") == "openai-api"
     assert pool_for_spec("gemini-3.8-flash") == "gemini-api"
     assert pool_for_spec("grok-4.6") == "grok-api"
     assert pool_for_spec("sonar") == "perplexity-api"
@@ -222,9 +222,9 @@ class TestIntegrity:
         from researchkit.system_config import SystemConfigManager
 
         em = SystemConfigManager().resolve_effective_models("harness")
-        failed = ProviderResult("kimi", "kimicli:kimi-code/k3", "", error="usage limit")
+        failed = ProviderResult("kimi", em.kimi, "", error="usage limit")
         assert "failed" in (_stale_partial_reason(failed, em) or "")
-        ok = ProviderResult("kimi", "kimicli:kimi-code/k3", "text")
+        ok = ProviderResult("kimi", em.kimi, "text")
         assert _stale_partial_reason(ok, em) is None
         old = ProviderResult("grok", "grokcli:grok-4.6", "text")
         assert "model changed" in (_stale_partial_reason(old, em) or "")

@@ -46,7 +46,7 @@ model's raw answer (that is `/advise`), sourced/cited research (that is
 
 Members/boss default to the `harness` preset in `models.yaml`
 (claude:claude-opus-5-5@xhigh, codex:gpt-6.2-sol@xhigh,
-agy:gemini-4-hydrogen-high, grokcli:grok-4.7, kimicli:kimi-code/k3;
+agy:gemini-4-hydrogen-high, grokcli:grok-4.7, kimicli:kimi-code/k3.1-pro;
 boss claude:claude-opus-5-5@xhigh); override with `--harnesses <specs…>`
 and `--boss <spec>` (specs accept `@<effort>`). `uv run researchkit doctor
 --preset harness` verifies every pin before spending anything.

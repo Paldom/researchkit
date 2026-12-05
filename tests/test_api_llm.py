@@ -23,7 +23,7 @@ class _FakeChat:
 @pytest.mark.parametrize(
     ("model", "provider"),
     [
-        ("gpt-5.4-mini", "openai"),
+        ("gpt-6-luna", "openai"),
         ("gemini-3.8-flash", "gemini"),
         ("grok-4.7", "grok"),
         ("sonar-pro", "perplexity"),
@@ -38,7 +38,7 @@ def test_provider_for(model: str, provider: str) -> None:
 
 @pytest.mark.parametrize(
     ("model", "expect_temp", "expect_max"),
-    [("gpt-5.4-mini", False, False), ("grok-4.7", True, True), ("glm-5.3", True, True)],
+    [("gpt-6-luna", False, False), ("grok-4.7", True, True), ("glm-5.3", True, True)],
 )
 def test_openai_compatible_knobs(
     monkeypatch: pytest.MonkeyPatch, model: str, expect_temp: bool, expect_max: bool
@@ -96,11 +96,11 @@ def test_missing_key_is_reported_without_a_request(
 ) -> None:
     for key in ("OPENAI_API_KEY", "XAI_API_KEY"):
         monkeypatch.delenv(key, raising=False)
-    assert not api_llm.has_key("gpt-5.4-mini")
+    assert not api_llm.has_key("gpt-6-luna")
     monkeypatch.setenv("XAI_API_KEY", "x")
     assert api_llm.has_key("grok-4.7")
     with pytest.raises(RuntimeError, match="OPENAI_API_KEY not set"):
-        api_llm.complete("gpt-5.4-mini", "", "u", label="t")
+        api_llm.complete("gpt-6-luna", "", "u", label="t")
 
 
 def test_improver_and_synthesizer_route_through_the_dispatcher(
