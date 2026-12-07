@@ -190,7 +190,7 @@ def pool_for_spec(spec: str | None) -> str:
     head = base.split(":", 1)[0]
     if head in ("claude", "deep", "deep-research") or base.startswith("claude"):
         return "claude"
-    if head in ("codex", "agy", "antigravity", "grokcli", "kimicli"):
+    if head in ("codex", "agy", "antigravity", "grokcli", "kimicli", "pi"):
         return "agy" if head == "antigravity" else head
     for prefix, pool in (
         ("gpt", "openai-api"),

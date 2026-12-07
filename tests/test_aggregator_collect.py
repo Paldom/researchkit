@@ -72,18 +72,18 @@ def test_collect_async_empty_provider_list() -> None:
 
 def _effective(**overrides: object) -> EffectiveModels:
     base = EffectiveModels(
-        openai="gpt-5.4-mini",
+        openai="gpt-6-luna",
         gemini="gemini-3.5-flash",
         grok="grok-4.3",
         perplexity="sonar",
         tavily="tavily-search",
         claude="claude-sonnet-4-6",
-        github="gpt-5.4-mini",
+        github="gpt-6-luna",
         glm="glm-5.2",
         kimi="kimi-k2.6",
         summarizer="gemini-3.5-flash",
         site_summarizer="gemini-3-flash-preview",
-        improver="gpt-5.4-mini",
+        improver="gpt-6-luna",
         reasoning_effort="low",
         perplexity_search_type="fast",
         tavily_search_depth="fast",

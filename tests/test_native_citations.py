@@ -115,7 +115,7 @@ def test_claims_carry_native_spans(
     bundle.provider_results.append(
         ProviderResult(
             "openai",
-            "gpt-5.4-mini",
+            "gpt-6-luna",
             _TEXT,
             meta={
                 "native_citations": [

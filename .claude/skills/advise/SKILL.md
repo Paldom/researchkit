@@ -39,7 +39,7 @@ requiring repo file access — members answer from model knowledge only.
 
 Default members come from the `harness` preset in `models.yaml`
 (claude:claude-opus-5-5@xhigh, codex:gpt-6.2-sol@xhigh,
-agy:gemini-4-hydrogen-high, grokcli:grok-4.7, kimicli:kimi-code/k3).
+agy:gemini-4-hydrogen-high, grokcli:grok-4.7, kimicli:kimi-code/k3.1-pro).
 Override per run: `--harnesses codex:gpt-6.2-sol grokcli:grok-4.7` (a
 `@<effort>` suffix sets reasoning effort where the CLI supports it).
 `uv run researchkit doctor --preset harness` verifies every pin before

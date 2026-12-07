@@ -268,7 +268,7 @@ def refuse_api_billed_llm(em: EffectiveModels, providers: Iterable[str]) -> None
         raise ValueError(
             f"Preset {em.preset_name!r} is harness_only, but these LLM steps "
             f"would bill an API: {', '.join(bad)}. Give them a CLI spec "
-            "(codex:, agy:, grokcli:, kimicli:, claude:) or drop the provider; "
+            "(codex:, agy:, grokcli:, kimicli:, pi:, claude:) or drop the provider; "
             "search APIs (perplexity, tavily, brave, exa) are fine."
         )
 

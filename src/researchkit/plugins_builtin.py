@@ -140,7 +140,20 @@ def _make_github(ctx: ProviderContext) -> BaseProvider:
 
 def _make_glm(ctx: ProviderContext) -> BaseProvider:
     from researchkit.providers import GLMProvider
+    from researchkit.providers.pi_provider import (
+        PiProvider,
+        is_pi_model,
+        pi_underlying_model,
+    )
 
+    # `pi` / `pi:<model>` routes the glm slot through the pi coding agent on
+    # its GLM Coding Plan login; it reports as "glm".
+    if is_pi_model(ctx.model):
+        return PiProvider(
+            sources=_sources(ctx),
+            model=pi_underlying_model(ctx.model),
+            reasoning_effort=str(ctx.options.get("reasoning_effort", "medium")),
+        )
     return GLMProvider(sources=_sources(ctx), model=ctx.model or None)
 
 

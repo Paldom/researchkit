@@ -47,18 +47,18 @@ presets:
   default:
     description: Latest models with best quality
     models:
-      openai: gpt-5.4-mini # latest mini tier (5.5/5.6/6 ship no mini)
+      openai: gpt-6-luna # small tier (no 6.1/6.2 luna as of 2026-12-05)
       gemini: gemini-3.8-flash
       grok: grok-4.7 # current xAI flagship (grok models, 2026-10-21)
       perplexity: sonar
       tavily: tavily-search # display name only (search API)
       claude: claude:claude-sonnet-5-5 # plain two-query mode; `deep:<model>` opt-in (see header)
-      github: gpt-5.4-mini
-      glm: glm-5.3
+      github: gpt-6-luna
+      glm: glm-5.4
       kimi: kimi-k3 # Moonshot API (opt-in via --providers kimi)
       summarizer: gemini-3.8-flash # cross-provider meta-summary
       site_summarizer: gemini-3.5-flash-lite # site-research summarization (high volume — keep it cheap)
-      improver: gpt-5.4-mini # topic improvement + keyword generation
+      improver: gpt-6-luna # topic improvement + keyword generation
     reasoning_effort: medium
     perplexity_search_type: pro # fast | auto | pro
     tavily_search_depth: advanced # basic | advanced | fast | ultra-fast
@@ -81,18 +81,18 @@ presets:
   optimal:
     description: Best balance — fastest, cheapest, summary within noise of the best (the cheap+fast shape won a 9-setup bench at 0.91; pins tracked forward to current models)
     models:
-      openai: gpt-5.4-nano
+      openai: gpt-6-luna
       gemini: gemini-3.5-flash-lite
-      grok: grok-4.6
+      grok: grok-4.7
       perplexity: sonar
       tavily: tavily-search
-      claude: claude:claude-haiku-4-5
-      github: gpt-5.4-mini
+      claude: claude:claude-haiku-5-5
+      github: gpt-6-luna
       glm: glm-5-turbo # z.ai retired glm-4.7-flashx; turbo is the cheap tier now
       kimi: kimi-k3
       summarizer: gemini-3.5-flash-lite
       site_summarizer: gemini-3.5-flash-lite
-      improver: gpt-5.4-nano
+      improver: gpt-6-luna
     reasoning_effort: low
     perplexity_search_type: fast # fast = more sources, less time/cost
     tavily_search_depth: fast
@@ -101,18 +101,18 @@ presets:
   optimal_quality:
     description: Quality cushion — sweet-spot models, more sources, robust on harder topics (bench 0.74; pins tracked forward to current models)
     models:
-      openai: gpt-5.4-mini
+      openai: gpt-6-luna
       gemini: gemini-3.8-flash
-      grok: grok-4.6
+      grok: grok-4.7
       perplexity: sonar-pro
       tavily: tavily-search
       claude: claude:claude-sonnet-5-5
-      github: gpt-5.4-mini
-      glm: glm-5.3
+      github: gpt-6-luna
+      glm: glm-5.4
       kimi: kimi-k3
       summarizer: gemini-3.8-flash
       site_summarizer: gemini-3.5-flash-lite
-      improver: gpt-5.4-mini
+      improver: gpt-6-luna
     reasoning_effort: low
     perplexity_search_type: fast
     tavily_search_depth: fast
@@ -121,29 +121,29 @@ presets:
   budget_friendly:
     description: Cost-effective models for faster iteration
     models:
-      openai: gpt-5.4-mini
+      openai: gpt-6-luna
       gemini: gemini-3.5-flash-lite
-      grok: grok-4.6
+      grok: grok-4.7
       perplexity: sonar
       tavily: tavily-search
       claude: claude:claude-sonnet-5-5
-      github: gpt-5.4-mini
-      glm: glm-5.3
+      github: gpt-6-luna
+      glm: glm-5.4
       kimi: kimi-k3
       summarizer: gemini-3.8-flash
       site_summarizer: gemini-3.5-flash-lite
-      improver: gpt-5.4-mini
+      improver: gpt-6-luna
     reasoning_effort: medium
     perplexity_search_type: fast
     tavily_search_depth: fast
     claude_max_budget: 5.0
 
   harness:
-    description: Subscription-only — every LLM step runs on logged-in CLI harnesses (Codex, Antigravity, Grok CLI, Kimi Code CLI, Claude Code); search APIs (Perplexity, Tavily, Exa) stay allowed. Used by `advise`/`council`/`explore` and the UI's "harness only" mode.
+    description: Subscription-only — every LLM step runs on logged-in CLI harnesses (Codex, Antigravity, Grok CLI, Kimi Code CLI, pi, Claude Code); search APIs (Perplexity, Tavily, Exa) stay allowed. Used by `advise`/`council`/`explore` and the UI's "harness only" mode.
     # Refuse, before any spend, a run whose LLM steps would bill an API (see
     # `harness_only` in docs/models-guide.md); `researchkit doctor` reports it.
     harness_only: true
-    # Run defaults when the caller names none: the five CLI harnesses plus the
+    # Run defaults when the caller names none: the six CLI harnesses plus the
     # keyless sources, and no keyword site research (Exa + plugin connectors).
     providers:
       [
@@ -152,6 +152,7 @@ presets:
         grok,
         claude,
         kimi,
+        glm,
         hackernews,
         skillsh,
         arxiv,
@@ -167,8 +168,8 @@ presets:
       tavily: tavily-search # unused
       claude: claude:claude-opus-5-5 # Claude Code CLI, Claude subscription
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
-      glm: glm-5.3 # API only, no harness route: a harness_only run refuses it
-      kimi: kimicli:kimi-code/k3 # Kimi Code CLI, kimi.com subscription
+      glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan (`pi --list-models zai` lists ids); web search via z.ai's MCP servers
+      kimi: kimicli:kimi-code/k3.1-pro # Kimi Code CLI, kimi.com subscription (aliases: the CLI's config.toml)
       summarizer: codex:gpt-6.2-sol # meta-summary via CLI (no API key; codex handles long prompts reliably)
       site_summarizer: codex:gpt-6.2-sol # CLI too (site research off by default in harness flows; connector SEARCH keys still apply if enabled)
       improver: codex:gpt-6.2-sol # CLI too (keyword synthesis / improve-topic without OpenAI key)
@@ -183,7 +184,7 @@ presets:
         - codex:gpt-6.2-sol@xhigh
         - agy:gemini-4-hydrogen-high # effort is part of the agy model id
         - grokcli:grok-4.7
-        - kimicli:kimi-code/k3 # effort comes from the CLI's config.toml [thinking]
+        - kimicli:kimi-code/k3.1-pro # effort comes from the CLI's config.toml [thinking]
       boss: claude:claude-opus-5-5@xhigh
     boost:
       enabled: true
@@ -209,13 +210,13 @@ presets:
     site_research: false
     models:
       openai: codex:gpt-6.2-sol # kept for parity; explore-fast does not run this slot
-      gemini: agy:gemini-3.8-flash-high
+      gemini: agy:gemini-4-hydrogen-medium # `agy models` stopped listing gemini-3.8-flash-high (2026-12-05); medium for speed, not yet timed
       grok: grokcli:grok-4.7
       perplexity: sonar # unused
       tavily: tavily-search # unused
       claude: claude:claude-sonnet-5-5 # the writers (report body, then lead + article) run here
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex
-      glm: glm-5.3 # API only: a harness_only run refuses it
+      glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan; not in this preset's provider set
       kimi: kimicli:kimi-code/k3
       summarizer: codex:gpt-6.2-sol # one long-prompt completion, not a research loop: fast enough
       site_summarizer: codex:gpt-6.2-sol
@@ -227,7 +228,7 @@ presets:
     council:
       members:
         - claude:claude-sonnet-5-5@high
-        - agy:gemini-3.8-flash-high
+        - agy:gemini-4-hydrogen-medium
         - grokcli:grok-4.7@high
         - kimicli:kimi-code/k3
       boss: claude:claude-opus-5-5@high # one synthesis call; quality matters more than the minutes here
@@ -247,8 +248,8 @@ presets:
       perplexity: sonar # search API
       tavily: tavily-search # search API
       claude: claude:claude-opus-5-5 # harness (Claude subscription)
-      github: gpt-5.4-mini
-      glm: glm-5.3
+      github: gpt-6-luna
+      glm: glm-5.4
       kimi: kimicli:kimi-code/kimi-for-coding # harness (kimi.com subscription; K2.7, faster than k3)
       summarizer: codex:gpt-6.2-sol # meta-summary on the CLI
       site_summarizer: gemini-3.5-flash-lite # API: site research is high-volume, keep it fast/cheap

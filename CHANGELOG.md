@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Added
+
+- **GLM on a subscription: `pi:<model>`.** The glm slot can run through the pi
+  coding agent on the GLM Coding Plan (`pi auth login zai`) instead of the
+  z.ai API. pi has no web search of its own, so research gets z.ai's two MCP
+  tools (search and page reader) and no others. Each call uses a throwaway pi
+  config directory and the key pi stored, passed by environment only.
+  `researchkit doctor` checks the login and that the model is listed.
+
+- **Web UI: "+ New brain…" in the brain dropdown.** The research form's brain
+  list ends with an option that asks for a name, creates the brain and selects
+  it. Creating is still a deliberate step: the run cannot start while a name is
+  half-typed.
+  "Save to brain" on a finished run has the same option: Save creates the
+  brain and saves the run into it.
+
+### Changed
+
+- The `harness` preset runs GLM as `pi:glm-5.4` and includes `glm` in its
+  default providers, so `explore` now uses six CLI harnesses and needs pi
+  signed in to z.ai. `harness-fast` is unchanged. A plain GLM id is still
+  refused by a `harness_only` preset.
+- Model pins, checked against each CLI and API model list on 2026-12-05:
+  `harness-fast` moves its Gemini slot and council member to
+  `agy:gemini-4-hydrogen-medium` (`agy models` no longer lists
+  `gemini-3.8-flash-high`, so the old pin was dead); Kimi Code is
+  `kimi-code/k3.1-pro` in the `harness` preset and the flagship set; the API
+  presets and built-in defaults move to `grok-4.7`, `glm-5.4`,
+  `claude-haiku-5-5` and, for the OpenAI small tier, `gpt-6-luna` (was
+  `gpt-5.4-mini` and `gpt-5.4-nano`; no 6.1 or 6.2 Luna is listed).
+
+### Docs
+
+- The README leads with the big picture and what you get, shows a mocked
+  terminal demo after the quick start, and keeps every section in compact
+  form. The demo and the illustration are generated from sources in
+  `docs/demo/` and `docs/assets/`.
+
 ## [0.4.0] - 2026-12-04
 
 ### Changed

@@ -35,13 +35,15 @@ from researchkit.service import SocialResearchService
 # 2026-11-29: `claude -p --model claude-fable-5-2 --effort max` and
 # `codex exec -m gpt-6.2-astra` both answered. Gemini 4 Hydrogen is listed by
 # `agy models` (xhigh is its top tier) but was not callable that day (quota);
-# grok-4.7 is still `grok models`' default. Updating pins: see AGENTS.md.
+# grok-4.7 is still `grok models`' default.
+# 2026-12-05: Kimi `k3.1-pro` answered; Gemini 4 Hydrogen still uncalled (quota).
+# Updating pins: see AGENTS.md.
 MAX_EFFORT_HARNESSES = [
     "claude:claude-fable-5-2@max",
     "codex:gpt-6.2-astra@ultra",
     "agy:gemini-4-hydrogen-xhigh",
     "grokcli:grok-4.7@xhigh",
-    "kimicli:kimi-code/k3",
+    "kimicli:kimi-code/k3.1-pro",
 ]
 
 
@@ -449,7 +451,7 @@ Site Research (optional):
         nargs="+",
         default=None,
         help=(
-            "Override the provider set (default: the five CLI harnesses plus "
+            "Override the provider set (default: the six CLI harnesses plus "
             "the keyless hackernews/skillsh/openalex providers)"
         ),
     )
@@ -1890,14 +1892,14 @@ def cmd_council(args) -> int:
 def cmd_explore(args, service: SocialResearchService) -> int:
     """Handle 'explore': boosted research on the subscription-only preset.
 
-    Providers are the five CLI harnesses; site research is off (its keyword
+    Providers are the six CLI harnesses; site research is off (its keyword
     synthesis and Exa connector are API-key paths). Everything else is the
     normal boost pipeline.
     """
     args.boost = True
-    # The five CLI harnesses, plus every provider that needs no API key —
+    # The six CLI harnesses, plus every provider that needs no API key —
     # they cost nothing and keep explore's zero-key guarantee intact.
-    # The preset's declared zero-key set (harness: the five CLIs plus the
+    # The preset's declared zero-key set (harness: the six CLIs plus the
     # keyless sources). A preset that declares none falls back to harness's,
     # so explore stays subscription-only whatever --preset says.
     from researchkit.system_config import SystemConfigManager

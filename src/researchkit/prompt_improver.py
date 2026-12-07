@@ -29,16 +29,16 @@ class PromptImprover:
         "kimi",
     }
     DEFAULT_PROVIDER = "openai"
-    DEFAULT_MODEL = "gpt-5.4-mini"  # Default if no system config
+    DEFAULT_MODEL = "gpt-6-luna"  # Default if no system config
 
     # Default models per provider — only a fallback when system config fails to
     # load; kept roughly in sync with models.yaml so a fallback isn't a dead id.
     DEFAULT_MODELS: ClassVar[dict[str, str]] = {
-        "openai": "gpt-5.4-mini",
+        "openai": "gpt-6-luna",
         "gemini": "gemini-3.8-flash",
-        "grok": "grok-4.6",
+        "grok": "grok-4.7",
         "perplexity": "sonar",
-        "glm": "glm-5.3",
+        "glm": "glm-5.4",
         "kimi": "kimi-k3",
     }
 

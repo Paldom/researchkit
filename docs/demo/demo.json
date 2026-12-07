@@ -1,0 +1,27 @@
+{
+  "title": "researchkit: one topic, one cited report, every source archived",
+  "cols": 72,
+  "rows": 11,
+  "ps1": "$ ",
+  "steps": [
+    {
+      "cmd": "uv run researchkit \"awesome github readmes\" --days 365",
+      "out": [
+        "# awesome github readmes",
+        686,
+        "wrote: **~/researchkit/projects/20261205_022443_awesome_github_readmes**",
+        4
+      ],
+      "mark": "run"
+    },
+    {
+      "cmd": "ls projects/20261205_022443_awesome_github_readmes",
+      "out": [
+        "article-assets  article.md  brain  claims.jsonl  config.json",
+        "evidence.md  landscape.md  materials  providers.md  repos",
+        "report.md  result.json  run.log"
+      ],
+      "mark": "pack"
+    }
+  ]
+}
