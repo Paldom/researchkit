@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-07
+
+### Changed
+
+- Every preset that ran at reasoning effort `high` or `xhigh` (`harness`,
+  `harness-fast`, `hybrid`, and their council members and bosses) now runs at
+  `medium`, and the article figure is designed at `medium`: a subscription run
+  used a large share of the plan's quota. Gemini on Antigravity moves to
+  `gemini-4-hydrogen-medium`. `advise-max` is unchanged.
+- The `harness` preset (`explore`, `advise`, `council`) runs its Claude slots
+  on `claude-fable-5-2` instead of `claude-opus-5-5`.
+
 ## [0.5.1] - 2026-12-07
 
 ### Docs

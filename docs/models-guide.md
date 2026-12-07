@@ -140,7 +140,7 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   Opus 11–42 (two sequential queries), while `agy` / `grokcli` / `kimicli`
   finish in 1–6. Also `harness_only`. The preset keeps the same CLIs but
   writes the summaries on `claude-sonnet-5-5`, seats a council without
-  Codex, and runs at effort `high`;
+  Codex, and runs at effort `medium`;
   the skill adds `--providers gemini grok kimi <keyless…>` (no `openai` /
   `claude` research slots) and `RESEARCHKIT_CLI_TIMEOUT=900` so a straggler
   is dropped instead of waited for.
