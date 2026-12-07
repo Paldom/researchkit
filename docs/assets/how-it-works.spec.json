@@ -1,0 +1,80 @@
+{
+  "title": "One topic goes to many search providers; one cited report comes back with every source archived",
+  "direction": "LR",
+  "layout": "columns",
+  "groups": [
+    { "id": "ask", "title": "Asked in parallel" },
+    { "id": "run", "title": "One run", "pill": "A few minutes" },
+    { "id": "out", "title": "What you keep" }
+  ],
+  "nodes": [
+    { "id": "topic", "label": "Your topic", "icon": "chat" },
+    {
+      "id": "api",
+      "label": "Search APIs",
+      "sub": "OpenAI, Gemini, Grok, Perplexity",
+      "icon": "api",
+      "group": "ask"
+    },
+    {
+      "id": "cli",
+      "label": "Agent CLIs",
+      "sub": "your logins, no keys",
+      "icon": "laptop",
+      "group": "ask"
+    },
+    {
+      "id": "open",
+      "label": "Keyless sources",
+      "sub": "Hacker News, arXiv, OpenAlex",
+      "icon": "globe",
+      "group": "ask"
+    },
+    {
+      "id": "arch",
+      "label": "Archive",
+      "sub": "every cited page",
+      "icon": "folder",
+      "group": "run"
+    },
+    {
+      "id": "synth",
+      "label": "Synthesis",
+      "sub": "one cited report",
+      "icon": "document",
+      "group": "run",
+      "accent": true
+    },
+    {
+      "id": "report",
+      "label": "report.md",
+      "sub": "TL;DR, findings, sources",
+      "icon": "check",
+      "group": "out"
+    },
+    {
+      "id": "pack",
+      "label": "Research pack",
+      "sub": "claims, materials, brain",
+      "icon": "package",
+      "group": "out"
+    }
+  ],
+  "edges": [
+    { "from": "topic", "to": "api", "step": 1 },
+    { "from": "topic", "to": "cli", "step": 1 },
+    { "from": "topic", "to": "open", "step": 1 },
+    { "from": "api", "to": "arch", "step": 2 },
+    { "from": "cli", "to": "arch", "step": 2 },
+    { "from": "open", "to": "arch", "step": 2 },
+    { "from": "arch", "to": "synth", "step": 3 },
+    { "from": "synth", "to": "report", "step": 4 },
+    { "from": "synth", "to": "pack", "step": 4 }
+  ],
+  "steps": {
+    "1": "Ask",
+    "2": "Archive the sources",
+    "3": "Write from them",
+    "4": "Hand off"
+  }
+}
