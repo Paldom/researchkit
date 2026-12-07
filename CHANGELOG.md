@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
 ### Added
 
 - **GLM on a subscription: `pi:<model>`.** The glm slot can run through the pi
@@ -37,6 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   presets and built-in defaults move to `grok-4.7`, `glm-5.4`,
   `claude-haiku-5-5` and, for the OpenAI small tier, `gpt-6-luna` (was
   `gpt-5.4-mini` and `gpt-5.4-nano`; no 6.1 or 6.2 Luna is listed).
+
+### Docs
+
+- The README leads with the big picture and what you get, shows a mocked
+  terminal demo after the quick start, and keeps every section in compact
+  form. The demo and the illustration are generated from sources in
+  `docs/demo/` and `docs/assets/`.
 
 ## [0.4.0] - 2026-12-04
 
