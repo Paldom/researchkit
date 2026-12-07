@@ -106,25 +106,15 @@ next steps:
 <details>
 <summary><b>How the report is made, step by step</b></summary>
 
-| Step            | What happens                                                                                                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Search          | Every pass ends with an uncapped "Entities mentioned" table and a "Not covered" list; each fact carries its date or version                                                     |
-| Keyword sources | Hacker News, arXiv, OpenAlex, Stack Exchange, skills.sh and GitHub get one short query per phrase, written by one quick model call (`RESEARCHKIT_SEED_QUERIES=0` skips it)      |
-| Long tail       | A field of 8 or more names gets one more web pass on the fast subscription slots (Grok CLI, Kimi, Antigravity) for what is missing; 10-minute ceiling, no API slot runs twice   |
-| Writing         | Three Claude Code calls: the body, then the lead and the article in parallel; the newer of two disagreeing sources wins                                                         |
-| Landscape       | Code renders an entity ledger: top ten per category in `report.md`, everything in `landscape.md`. A name no archived page contains is listed as unverified, without a citation  |
-| Article finish  | [`/deslop`](https://github.com/Paldom/noslop) strips AI-writing tells without touching a citation, link or number; Claude Fable 5.2 at `xhigh` designs a figure, saved as a PNG |
+| Step           | What happens                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| Search         | Every pass ends with an "Entities mentioned" table and a "Not covered" list; each fact carries its date        |
+| Writing        | Three Claude Code calls: the body, then the lead and the article; the newer of two disagreeing sources wins    |
+| Landscape      | Top ten per category in `report.md`, everything in `landscape.md`; an unconfirmed name is marked unverified    |
+| Article finish | [`/deslop`](https://github.com/Paldom/noslop) strips AI-writing tells; a figure is designed and saved as a PNG |
 
-- The finish steps run in empty temp directories with a tool allowlist and no
-  web or MCP access. `RESEARCHKIT_ARTICLE_FINISH=0` skips them;
-  `RESEARCHKIT_CHROME` points at the browser.
-- On "Ontology" (2026-11-28) the long-tail pass took a report from 8 to 66 of
-  84 tools its owner knew of.
-- On request: `researchkit skill <project>`; `researchkit score <project>` (one
-  judge call against the writers' rubric, writes `rubric.json`);
-  `researchkit verify <project>` (labels each row of `claims.jsonl` `supported`,
-  `unsupported`, `contradicted` or `unavailable` into `claims.labels.jsonl`; an
-  unarchived source is never support).
+On request: `researchkit skill`, `score` and `verify <project>`. The folder's
+contract: [docs/research-pack.md](docs/research-pack.md).
 
 </details>
 
@@ -140,36 +130,33 @@ next steps:
 
 ## Features
 
-| Feature                    | What you get                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| **Parallel providers**     | Four by default, twelve more opt-in, social and web queried separately; one cited analysis |
-| **Archived sources**       | Every cited page as markdown; cited GitHub repos read and summarised                       |
-| **Subscription-only mode** | `advise`, `council` and `explore` on your logged-in agent CLIs, zero API keys              |
-| **Council mode**           | `--boost`: models refine the topic and split it into parallel sub-investigations           |
-| **Preflight and presets**  | `researchkit doctor` before any spend; `--preset optimal` for the cheap-and-fast setup     |
-| **Reproducible runs**      | `config.json`, `result.json`, `report.md`, `run.log`; a killed run resumes                 |
-| **Web UI and MCP server**  | Watch providers live in a browser; start research from any MCP client, local or remote     |
-| **Brains**                 | Many runs feed one brainkit brain; a run starts from what the brain already knows          |
+| Feature                    | What you get                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| **Parallel providers**     | Four by default, twelve more opt-in; one cited analysis                          |
+| **Archived sources**       | Every cited page as markdown; cited GitHub repos read and summarised             |
+| **Subscription-only mode** | `advise`, `council` and `explore` on your logged-in agent CLIs, zero API keys    |
+| **Council mode**           | `--boost`: models refine the topic and split it into parallel sub-investigations |
+| **Preflight and presets**  | `researchkit doctor` before any spend; `--preset optimal` for cheap and fast     |
 
 ## Commands
 
-| Command                                               | What it does                                                   |
-| ----------------------------------------------------- | -------------------------------------------------------------- |
-| `researchkit "topic" [--days N]`                      | Research a topic and archive its sources                       |
-| `researchkit "topic" --boost`                         | The same, split into sub-investigations by a council of models |
-| `researchkit "topic" --brain <name>`                  | Research, then feed the run into a brain                       |
-| `researchkit explore "topic"`                         | Boosted research on subscription CLIs only                     |
-| `researchkit advise "question"` / `council "…"`       | Every harness answers side by side; or one synthesized answer  |
-| `researchkit doctor`                                  | Preflight the preset: no tokens spent                          |
-| `researchkit run <project>`                           | Resume or re-run a project                                     |
-| `researchkit materials <project>` / `repos <project>` | Archive sources or read cited repositories after the fact      |
-| `researchkit score <project>` / `verify <project>`    | Grade the report; label each claim against its source          |
-| `researchkit brain create` / `add` / `list`           | Shared brains                                                  |
-| `researchkit list` / `runs` / `plugins`               | Projects; runs collecting now; installed plugins               |
-| `researchkit-server` / `researchkit-mcp`              | The web UI on `127.0.0.1:8000`; the MCP server                 |
+| Command                                               | What it does                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| `researchkit "topic" [--days N]`                      | Research a topic and archive its sources                      |
+| `researchkit "topic" --boost`                         | The same, split into sub-investigations by a council          |
+| `researchkit "topic" --brain <name>`                  | Research, then feed the run into a brain                      |
+| `researchkit explore "topic"`                         | Boosted research on subscription CLIs only                    |
+| `researchkit advise "question"` / `council "…"`       | Every harness answers side by side; or one synthesized answer |
+| `researchkit doctor`                                  | Preflight the preset: no tokens spent                         |
+| `researchkit run <project>`                           | Resume or re-run a project                                    |
+| `researchkit materials <project>` / `repos <project>` | Archive sources or read cited repositories after the fact     |
+| `researchkit score <project>` / `verify <project>`    | Grade the report; label each claim against its source         |
+| `researchkit brain create` / `add` / `list`           | Shared brains                                                 |
+| `researchkit list` / `runs` / `plugins`               | Projects; runs collecting now; installed plugins              |
+| `researchkit-server` / `researchkit-mcp`              | The web UI on `127.0.0.1:8000`; the MCP server                |
 
-Prefix each with `uv run` inside the checkout. `uv run researchkit --help` lists
-every command and flag.
+Prefix each with `uv run` inside the checkout. Full list of commands and flags:
+`uv run researchkit --help` and `uv run researchkit <cmd> --help`.
 
 ## Configuration
 
@@ -177,40 +164,32 @@ Keys live in `.env` (see [`.env.example`](.env.example)); models, presets,
 budgets and CLI-backed modes in [`models.yaml`](models.yaml)
 ([guide](docs/models-guide.md)).
 
-| Setting                                                                 | Default              | Effect                                                               |
-| ----------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------- |
-| `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `PERPLEXITY_API_KEY` | unset                | The four default providers; one without a key is skipped             |
-| `--providers a,b`                                                       | the four above       | Choose providers, including the opt-in and keyless ones              |
-| `--preset NAME`                                                         | `default`            | Switch the whole pipeline, e.g. `optimal`, `harness`, `harness-fast` |
-| `--no-materials` / `--materials-limit N`                                | archive every source | Skip or cap the source download                                      |
-| `RESEARCHKIT_PROJECTS_DIR`                                              | `./projects`         | Where runs are written                                               |
-| `RESEARCHKIT_MAX_CONCURRENT_RUNS`                                       | `10`                 | The cap on runs collecting at once; `0` disables it                  |
-| `RESEARCHKIT_AUTH_TOKEN`                                                | unset                | Required before the web UI binds a non-loopback host                 |
+| Setting                                  | Default              | Effect                                                    |
+| ---------------------------------------- | -------------------- | --------------------------------------------------------- |
+| `--providers a,b`                        | the four defaults    | Choose providers, including opt-in and keyless ones       |
+| `--preset NAME`                          | `default`            | Switch the pipeline: `optimal`, `harness`, `harness-fast` |
+| `--no-materials` / `--materials-limit N` | archive every source | Skip or cap the source download                           |
+| `RESEARCHKIT_PROJECTS_DIR`               | `./projects`         | Where runs are written                                    |
 
 <details>
-<summary><b>Every provider, its key and what it adds</b></summary>
+<summary><b>Every provider, what it needs and what it adds</b></summary>
 
-Volumes and domain profiles come from ~290 logged runs and a 14-run benchmark.
-The first four are on by default; the rest are opt-in via `--providers`.
+The first four are on by default; a provider without its key is skipped.
 
-| Provider       | Key                          | What it adds                                                                                            |
-| -------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| OpenAI         | `OPENAI_API_KEY`             | Agentic web search; ~50 sources a run: Reddit, GitHub, arXiv, news                                      |
-| Gemini         | `GEMINI_API_KEY`             | The only first-party Google Search grounding                                                            |
-| Grok (xAI)     | `XAI_API_KEY`                | Native X search, the highest volume (~110 sources a run). No key: `grok: grokcli`                       |
-| Perplexity     | `PERPLEXITY_API_KEY`         | Fresh news and media; strongest on YouTube, Instagram, Facebook                                         |
-| Tavily         | `TAVILY_API_KEY`             | ~40 clean sources a run, zero failures in 149 logged runs                                               |
-| Claude         | Claude Code subscription     | The `claude` CLI, never the Anthropic API; strong on Hacker News, dev.to. Cut off, it reports `partial` |
-| GitHub         | `GITHUB_TOKEN`               | Real repos, issues and PRs. `github: codex:<model>` analyzes on the harness                             |
-| GLM (Z.ai)     | `GLM_API_KEY`                | Cheap generalist, ~20 sources. No key: `glm: pi:glm-5.4`                                                |
-| Kimi           | `KIMI_API_KEY`               | Moonshot's server-side web search. No key: `kimi: kimicli`                                              |
-| Exa            | `EXA_API_KEY`                | Embeddings-first search with full text; also powers site research                                       |
-| Brave          | `BRAVE_API_KEY`              | An independent index plus forum threads; the cheap tier requires public attribution                     |
-| OpenAlex       | keyless (`OPENALEX_MAILTO`)  | Peer-reviewed literature with DOIs; says "not relevant" instead of padding                              |
-| Hacker News    | keyless                      | Stories ranked by points, windowed by `--days`                                                          |
-| skills.sh      | keyless                      | Agent Skills ranked by install counts                                                                   |
-| arXiv          | keyless                      | Preprints, months before peer review indexes them                                                       |
-| Stack Exchange | keyless (300 requests a day) | Which answer worked, by votes and accepted answers                                                      |
+| Provider                                                | Needs                              | Adds                                                               |
+| ------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
+| OpenAI                                                  | `OPENAI_API_KEY`                   | Agentic web search, ~50 sources a run                              |
+| Gemini                                                  | `GEMINI_API_KEY`                   | First-party Google Search grounding                                |
+| Grok (xAI)                                              | `XAI_API_KEY` or `grok: grokcli`   | Native X search, the highest volume                                |
+| Perplexity                                              | `PERPLEXITY_API_KEY`               | Fresh news and media, strong on video                              |
+| Tavily                                                  | `TAVILY_API_KEY`                   | ~40 clean sources a run                                            |
+| Claude                                                  | Claude Code subscription           | The `claude` CLI, never the Anthropic API                          |
+| GitHub                                                  | `GITHUB_TOKEN`                     | Real repos, issues and pull requests                               |
+| GLM (Z.ai)                                              | `GLM_API_KEY` or `glm: pi:glm-5.4` | Cheap generalist, ~20 sources                                      |
+| Kimi                                                    | `KIMI_API_KEY` or `kimi: kimicli`  | Moonshot's server-side web search                                  |
+| Exa                                                     | `EXA_API_KEY`                      | Embeddings-first search with full text                             |
+| Brave                                                   | `BRAVE_API_KEY`                    | An independent index plus forum threads                            |
+| OpenAlex, Hacker News, skills.sh, arXiv, Stack Exchange | keyless                            | Papers with DOIs, ranked stories, skills, preprints, voted answers |
 
 </details>
 
@@ -220,10 +199,8 @@ The first four are on by default; the rest are opt-in via `--providers`.
 claude mcp add researchkit -- uv run --directory /path/to/researchkit researchkit-mcp
 ```
 
-Any other client: `"command": "uv"`,
-`"args": ["run", "--directory", "/path/to/researchkit", "researchkit-mcp"]`
-under `mcpServers`. The tools (`research`, `list_research_projects`,
-`get_research_report` and more) are [listed below](#remote-access-over-mcp).
+Any other client runs the same command under `mcpServers`. The tools are
+[listed below](#remote-access-over-mcp).
 
 ## Web UI
 
@@ -234,77 +211,35 @@ cd web && npm install && npm run build && cd ..
 uv run researchkit-server        # http://127.0.0.1:8000, API docs at /api/docs
 ```
 
-| You can      | How                                                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run and read | Submit a topic, watch each provider live; tabs for report, article, skill and brain                                                        |
-| Feed a brain | The **Brain** picker lists workspaces and shared brains, remembers the last one; "None" opts out. "save to brain…" attaches an earlier run |
-| Expose it    | Set `RESEARCHKIT_AUTH_TOKEN` (`Authorization: Bearer <token>`); a non-loopback bind is refused without it                                  |
+Submit a topic and watch each provider live; the **Brain** picker feeds a run
+into a brain. A non-loopback bind is refused without `RESEARCHKIT_AUTH_TOKEN`.
 
 ## Subscription-only mode (no API keys)
 
 Logged into Claude Code, Codex, Antigravity (`agy`), the Grok CLI, Kimi Code or
 pi (GLM Coding Plan)? researchkit runs entirely on those subscriptions.
+`uv run researchkit doctor` checks logins and model ids without spending tokens.
 
-```bash
-uv run researchkit doctor     # preflight: logins, model ids, keys; no tokens spent
-```
+| Command                                 | What it does                                                    | Time       |
+| --------------------------------------- | --------------------------------------------------------------- | ---------- |
+| `advise "question"`                     | Every harness answers, side by side                             | ~1–5 min   |
+| `council "question"`                    | Lensed answers, then one synthesis with convergence and dissent | ~2–10 min  |
+| `explore "topic"`                       | Boosted research on six CLI providers plus keyless sources      | ~15–30 min |
+| `explore "topic" --preset harness-fast` | Time-boxed: no Codex                                            | ~15–25 min |
 
-| Command                                 | What it does                                                                                    | Time       |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------- |
-| `advise "question"`                     | Every harness answers, side by side. `--context-file notes.md` appends context                  | ~1–5 min   |
-| `advise-session "q"`                    | The same in a persistent, read-only session; follow up with `--session <id>`                    | ~1–5 min   |
-| `council "question"`                    | Lensed answers, then one synthesis with convergence and dissent. `-v` shows every answer        | ~2–10 min  |
-| `explore "topic"`                       | Boosted research on six CLI providers plus keyless sources: `--days`, `--materials`, `--ingest` | ~15–30 min |
-| `explore "topic" --preset harness-fast` | Time-boxed: no Codex (30–55 min a call); `RESEARCHKIT_CLI_TIMEOUT=900` drops a straggler        | ~15–25 min |
-
-<details>
-<summary><b>Guarantees, defaults, and the same commands as Agent Skills</b></summary>
-
-- **No LLM API is billed.** The `harness` and `harness-fast` presets are
-  `harness_only`: a run that would bill an LLM API is refused before it spends.
-  Search APIs (Perplexity, Tavily, Exa) stay allowed; `explore` keeps site
-  research off, so the run is zero-key.
-- **Claude never has an API route**, in any preset: `ANTHROPIC_API_KEY` and the
-  cloud switches are stripped from its environment.
-- **Defaults** (members, boss, models, per-member `@<effort>`) are in the
-  `harness` preset of [`models.yaml`](models.yaml); change them there or per run
-  with `--harnesses`, `--boss`, `--preset`. The spec grammar is
-  `<harness>:<model>[@<effort>]` ([guide](docs/models-guide.md)).
-- **The web UI** has the same thing as a "Harness only (no API keys)" toggle.
-
-### The same commands, as Agent Skills
-
-`advise`, `advise-max`, `advise-session`, `council`, `explore` and
-`explore-fast` ship as [Agent Skills](https://agentskills.io) under
-[`.claude/skills/`](.claude/skills/) and `.agents/skills/`, with the same
-guarantee: logged-in subscriptions only, no API keys read.
-
-```bash
-npx skills add Paldom/researchkit          # all detected agents (70+)
-npx skills add Paldom/researchkit -a codex # or a specific agent
-```
-
-</details>
+No LLM API is billed: the `harness` presets refuse a run that would bill one,
+and Claude never has an API route. Defaults are in the `harness` preset of
+[`models.yaml`](models.yaml) ([guide](docs/models-guide.md)). The same commands
+install as Agent Skills: `npx skills add Paldom/researchkit`.
 
 ## Archive the sources (materials)
 
 On by default, and every cited source is fetched: the pack is what brainkit
-ingests and skillskit skillifies, and a truncated archive drops evidence the
-report cites.
-
-```bash
-uv run researchkit "your topic" --no-materials            # report only
-uv run researchkit "your topic" --materials-limit 25      # cap the fetch at 25 sources
-uv run researchkit materials <project>                    # archive an earlier run
-```
-
-| Fact         | Detail                                                                                   |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| Where        | `projects/<run>/materials/`: frontmattered markdown plus an `index.json` manifest        |
-| How          | SSRF-guarded, deduplicated, politely paced; pages reduced to main content (trafilatura)  |
-| PDFs         | From their text layer (pypdf); scanned or encrypted ones stay link-only (`pdf_unparsed`) |
-| Boosted runs | Each sub-project archives its own sources                                                |
-| Wrappers     | Every run prints `wrote: <path>`; `RESEARCHKIT_PROJECTS_DIR` pins the output             |
+ingests and skillskit turns into skills. `--no-materials` gives the report only,
+`--materials-limit 25` caps the fetch, and `uv run researchkit materials
+<project>` archives an earlier run. Sources land in `projects/<run>/materials/`
+as markdown with an `index.json` manifest; scanned or encrypted PDFs stay
+link-only.
 
 ## Remote access over MCP
 
@@ -317,165 +252,82 @@ anywhere else. The server speaks stdio by default, or Streamable HTTP.
 > `--host`; use a private tunnel, not a public bind.
 
 ```bash
-# on the research machine: loopback only
-uv run researchkit-mcp --http --port 8765
-
-# from the client machine
-ssh -N -L 8765:127.0.0.1:8765 you@research-machine
+uv run researchkit-mcp --http --port 8765                  # research machine, loopback only
+ssh -N -L 8765:127.0.0.1:8765 you@research-machine         # client machine
 claude mcp add --transport http researchkit http://127.0.0.1:8765/mcp
 ```
 
-| Tool                                                     | What it does                                                                                |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `explore_start(topic, days, materials)`                  | Starts a boosted subscription-only run, returns a `run_id` at once                          |
-| `explore_status(run_id)`                                 | Status, stage, elapsed: poll this                                                           |
-| `cancel_run(run_id)`                                     | Stops a run: kills its harness CLIs, keeps what landed                                      |
-| `explore_report(run_id)`                                 | The super-summary once it is done                                                           |
-| `research(topic, days, providers, preset)`               | One plain run, blocking (1–5 min)                                                           |
-| `list_research_projects()` / `get_research_report(name)` | Read the archive on that machine                                                            |
-| `get_research_artifact(name, artifact, note)`            | `article`, `skill`, `brain` (index or a note), `claims`, `materials` (manifest or one file) |
+| Tool                                                     | What it does                                               |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| `explore_start(topic, days, materials)`                  | Starts a boosted subscription-only run, returns a `run_id` |
+| `explore_status(run_id)` / `cancel_run(run_id)`          | Poll status and stage; stop a run, keeping what landed     |
+| `explore_report(run_id)`                                 | The super-summary once it is done                          |
+| `research(topic, days, providers, preset)`               | One plain run, blocking (1–5 min)                          |
+| `list_research_projects()` / `get_research_report(name)` | Read the archive on that machine                           |
+| `get_research_artifact(name, artifact, note)`            | `article`, `skill`, `brain`, `claims` or `materials`       |
 
-Explore is start, poll, read because a run takes 15–40 minutes, longer than a
-client holds a tool call open. Run ids live in memory: a restart forgets them,
-the finished projects stay on disk. The `explore-remote` skill wraps all of it.
-
-<details>
-<summary><b>Other clients, a network bind, and the host check</b></summary>
-
-```bash
-uv run researchkit-mcp --http --host 0.0.0.0 --port 8765                 # bind beyond loopback
-codex mcp add researchkit --transport http --url http://<host>:8765/mcp  # Codex CLI
-claude mcp list                                                          # verify
-```
-
-- **JSON config** (Claude Desktop, Cursor):
-  `{ "mcpServers": { "researchkit": { "type": "http", "url": "http://<host>:8765/mcp" } } }`.
-  Local only, the client spawns it:
-  `{ "mcpServers": { "researchkit": { "command": "researchkit-mcp" } } }`.
-- **Host check.** `Host` and `Origin` are validated (DNS-rebinding defense), so
-  a browser on your machine cannot be tricked into driving it. A tunnel or LAN
-  hostname needs `--allow-host name:port` (repeatable); `--allow-host '*'` turns
-  the check off.
-- **Tailscale.** Bind to the tailnet address and pass
-  `--allow-host <machine>.<tailnet>.ts.net:8765`.
-- **Wider exposure.** Put a reverse proxy with auth in front of it.
-
-</details>
+Explore is start, poll, read because a run outlasts a tool call. `Host` and
+`Origin` are validated: a tunnel or LAN hostname needs `--allow-host name:port`.
+The `explore-remote` skill wraps all of it.
 
 ## Runaway protection
 
 Every run holds one slot while it collects, so no mix of terminals, web-UI
-requests, scripts or fan-outs puts more than the cap on the wire at once.
+requests and scripts puts more than the cap on the wire at once.
+`uv run researchkit runs` shows what is collecting now.
 
-```bash
-uv run researchkit runs        # what is collecting right now, and the cap
-```
-
-| Fact             | Detail                                                                                                                                   |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The cap          | `RESEARCHKIT_MAX_CONCURRENT_RUNS`, default 10; `0` disables it. A boosted run takes one slot per sub-query                               |
-| Across processes | Slots in `~/.researchkit/runs`, claimed with `O_EXCL`; a dead process's slot is reclaimed                                                |
-| At the limit     | Alerts as the pool fills (`run_slots_high`), pauses up to `RESEARCHKIT_RUN_SLOT_WAIT_S` (300 s), then fails with `TooManyConcurrentRuns` |
-| Recursion guard  | A researchkit started inside a coding-agent CLI it spawned is refused (`RESEARCHKIT_NESTED`)                                             |
+The cap is `RESEARCHKIT_MAX_CONCURRENT_RUNS` (default 10, `0` disables it); a
+boosted run takes one slot per sub-query. At the limit a run waits up to 300 s,
+then fails with `TooManyConcurrentRuns`. A researchkit started inside a
+coding-agent CLI it spawned is refused.
 
 ## Mine the cited repositories
 
-Cited GitHub repositories are primary artifacts. researchkit clones each one,
-reads it and keeps the reading, inside every run by default, so the report is
-written from it.
-
-```bash
-uv run researchkit run <project> --no-repos        # skip it
-uv run researchkit run <project> --keep-clones     # keep the source trees too
-uv run researchkit repos <project>                 # after the fact, on a finished run
-```
-
-| Fact        | Detail                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Bounds      | Top 5 cited repos, 3 workers, 30s each, a 90-second deadline; what finished is used, and nothing can raise                |
-| The extract | `repos/<owner>-<name>.md`: manifest, README and `docs/`, public surface, directory shape; `repos/SUMMARY.md` indexes them |
-| The clone   | Deleted once its extract is written. Two repos came to 68 KB                                                              |
-| In the pack | A copy in `materials/`, listed in `index.json` with `origin: repo_extract`                                                |
-| Trust       | A repository is authoritative about itself; its README's claims about the field are claims                                |
+Cited GitHub repositories are primary artifacts: researchkit clones the top
+five, reads each and writes `repos/<owner>-<name>.md` (manifest, README, docs,
+public surface) before the report is written, then deletes the clones.
+`--no-repos` skips it, `--keep-clones` keeps the trees, and
+`uv run researchkit repos <project>` does it on a finished run.
 
 ## Resume an interrupted run
 
-Each provider's answer is written to `projects/<run>/partial/<provider>.json`
-the moment it lands, so a killed run keeps what it paid for. The run prints
-which providers it reuses; `partial/` goes once `result.json` supersedes it.
-
-```bash
-uv run researchkit run <project>               # resumes from partial/ (default)
-uv run researchkit run <project> --no-resume   # re-query every provider
-```
+Each provider's answer is written to `projects/<run>/partial/` the moment it
+lands, so a killed run keeps what it paid for: `uv run researchkit run <project>`
+resumes from it, and `--no-resume` re-queries every provider.
 
 ## Build a brain from your research
 
-| Kind                                 | What it is                                                                                                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The run's own brain                  | `projects/<run>/brain/`, built when [brainkit](https://github.com/Paldom/brainkit) is installed: a topic note, a note per source, the report's sections, an index. A landscape adds category and entity pages |
-| A shared brain                       | Many runs feed one brain. A run with `--brain` also starts from what the brain knows: matching notes join the evidence as "(earlier research)" sources                                                        |
-| A brainkit workspace (brainkit 0.5+) | `--brain` takes a [workspace](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md) by name or path; the pack is kept under `raw/research/`                                                         |
+| Kind                 | What it is                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| The run's own brain  | `projects/<run>/brain/`, built when [brainkit](https://github.com/Paldom/brainkit) is installed               |
+| A shared brain       | Many runs feed one brain; a run with `--brain` starts from what it already knows                              |
+| A brainkit workspace | `--brain` takes a [workspace](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md) by name or path |
 
 ```bash
-uv run researchkit brain create team-notes          # under ~/.researchkit/brains (RESEARCHKIT_BRAINS_DIR)
+uv run researchkit brain create team-notes          # under ~/.researchkit/brains
 uv run researchkit "your topic" --brain team-notes  # research, then ingest into it
 uv run researchkit brain add team-notes projects/<earlier-run>
-uv run researchkit brain list                       # runs and notes per brain
 ```
 
-<details>
-<summary><b>Names, workspaces, boosted runs, and doing it by hand</b></summary>
-
-- The web UI, the HTTP API (`/api/brains`) and the MCP server
-  (`research(brain=…)`, `list_brains`, `brain_context`) take the same names.
-- A name that is both a shared brain and a workspace is refused: pass the path.
-- On a machine that is not the workspace's writer, the run is queued for the
-  writer and researchkit says so (`brainkit sync` sends it).
-- `brainkit research` re-runs a workspace's standing topics and queued
-  questions through researchkit:
-  [Research on a schedule](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md#research-on-a-schedule).
-- A boosted run gets one brain, on the parent, over the whole study.
-  `researchkit materials <run> --refresh` rebuilds it; the UI's Brain tab
-  browses it.
-- By hand: `brainkit --brain <dir> ingest projects/<run>` then
-  `brainkit --brain <dir> search "question"`. In one command, with brainkit
-  installed into researchkit's environment
-  (`uv pip install -e ../brainkit --python .venv/bin/python`):
-  `uv run --no-sync researchkit "topic" --materials --ingest ../brainkit/brain`.
-- Sources cited by several runs merge into single notes. Both repositories ship
-  skills under `.claude/skills/`, so an agent can drive this itself.
-
-</details>
+The web UI, the HTTP API and the MCP server take the same names. By hand:
+`brainkit --brain <dir> ingest projects/<run>`.
 
 ## Plugins
 
-Providers and site connectors are plugins: the built-in ones use the same
-registry, so an installed plugin behaves like a built-in. Install the package,
-set the key it declares, done.
+Providers and site connectors are plugins, and an installed one behaves like a
+built-in: install the package, set the key it declares, done.
 
 ```bash
-# inside your own project: the dependency lands in YOUR manifest
 uv add "researchkit-plugin-example @ git+ssh://git@github.com/you/researchkit-plugin-example@v0.1.0"
 echo 'EXAMPLE_API_KEY=…' >> .env
 uv run researchkit plugins # → researchkit-plugin-example 0.1.0 [active]
 ```
 
-`researchkit plugins` shows each plugin's status, version and origin; every run
-records the active versions in `result.json`.
-
-**Safety.** A plugin is Python in your process: no sandbox, installing it is
-the trust decision. researchkit adds key-based activation, per-plugin
-quarantine, an API-version handshake, name-collision rejection, a kill switch
-(`RESEARCHKIT_NO_PLUGINS=1`) and an exact allowset
-(`RESEARCHKIT_PLUGINS=dist-a,dist-b`).
+A plugin is Python in your process: no sandbox, installing it is the trust
+decision. `RESEARCHKIT_NO_PLUGINS=1` is the kill switch.
 
 <details>
-<summary><b>Writing a plugin, and developing against a checkout</b></summary>
-
-### Writing a plugin
-
-One entry point that returns a manifest:
+<summary><b>Writing a plugin</b></summary>
 
 ```toml
 # pyproject.toml: depend on "researchkit", then declare the entry point
@@ -484,10 +336,8 @@ example = "researchkit_plugin_example.plugin:MANIFEST"
 ```
 
 ```python
-# researchkit_plugin_example/plugin.py
 from researchkit.plugin_api import (
-    BaseSiteConnector, ConnectorContext, ConnectorSpec, PluginManifest,
-    SiteItem, SiteItemSummary,
+    BaseSiteConnector, ConnectorSpec, PluginManifest, SiteItem,
 )
 
 class ExampleConnector(BaseSiteConnector):
@@ -495,10 +345,6 @@ class ExampleConnector(BaseSiteConnector):
     def search(self, query, published_after, limit):
         return [SiteItem(site="example", query=query, title="…", url="…",
                          content="full text here", content_kind="article")]
-    def summarize(self, topic, item):
-        return SiteItemSummary(tldr=["…"])
-    def popularity_score(self, item):
-        return 0.0
 
 MANIFEST = PluginManifest(
     api_version=1,
@@ -507,27 +353,10 @@ MANIFEST = PluginManifest(
 )
 ```
 
-| Rule                                 | Detail                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Import only `researchkit.plugin_api` | Everything else is private. `ProviderSpec` works the same way; set `is_llm` and `supports_improver` honestly        |
-| Fill `SiteItem.content`              | With `content_kind` (`article`, `transcript`, `summary`) when pages cannot be fetched; core writes all files        |
-| Runs by default                      | Set `default_enabled=False` for connectors that log in or scrape walled sites; still selectable with `--sites NAME` |
-| Bundled connectors                   | youtube, medium, substack and stealth (webui, linkedin, medium_stealth) run by default                              |
-| Optional hooks                       | `search_batch`, `summarize_batch`, `popularity_label`, `sequential = True`, `needs_keywords = False`                |
-| Configuration                        | A preset's `plugins:` block and `models: {example: some-model}` arrive in the factory's context                     |
-
-### Developing against a researchkit checkout
-
-Never `uv add` a plugin inside this repo: it edits the committed manifests and
-CI rejects it. Install editables into the venv only:
-
-```bash
-uv pip install --python .venv/bin/python -e . -e ../researchkit-plugin-example
-uv run --no-sync researchkit plugins
-```
-
-`uv run` without `--no-sync` restores the lockfile state and removes them.
-`local-plugins/` and `local-plugins.txt` are gitignored scratch for this.
+Import only `researchkit.plugin_api`; everything else is private. Developing
+against a researchkit checkout: never `uv add` a plugin inside this repo;
+install it with `uv pip install --python .venv/bin/python -e ../your-plugin`
+and run with `uv run --no-sync`.
 
 </details>
 
@@ -536,17 +365,10 @@ uv run --no-sync researchkit plugins
 researchkit works alone. With its two siblings it covers the way from a question
 to a skill others can install: **researchkit** digs,
 [brainkit](https://github.com/Paldom/brainkit) remembers,
-[skillskit](https://github.com/Paldom/skillskit) packages. One research run,
-two outcomes:
+[skillskit](https://github.com/Paldom/skillskit) packages.
 
-| Next step            | How                                                                     |
-| -------------------- | ----------------------------------------------------------------------- |
-| Grow a memory        | `--brain <name>`, the UI's **Brain** picker, or `brainkit ingest <run>` |
-| Ship a skill         | skillskit's `/skill-from-research <run>` in an agent session            |
-| Use it from an agent | `npx skills add Paldom/researchkit`, or the MCP server                  |
-
-The five steps end to end are in
-[brainkit's README](https://github.com/Paldom/brainkit#readme).
+Grow a memory with `--brain <name>` or `brainkit ingest <run>`; ship a skill
+with skillskit's `/skill-from-research <run>`.
 
 ## Limitations
 
@@ -554,18 +376,14 @@ The five steps end to end are in
   one search tool is the better choice.
 - **The servers are unauthenticated by default.** Both bind `127.0.0.1`; the MCP
   server over HTTP has no authentication at all, so use a private tunnel.
-- **A plugin is Python in your process.** There is no sandbox: installing a
-  package is the trust decision.
 - **A citation is provenance, not truth.** `verify` labels each claim against
   its archived source; nothing checks the source itself.
-- **Scanned or encrypted PDFs stay link-only**: cited, but not archived.
 
 ## Documentation
 
-| Document                                  | What is in it                                              |
-| ----------------------------------------- | ---------------------------------------------------------- |
-| [Research pack](docs/research-pack.md)    | The contract of a run's folder, for brainkit and skillskit |
-| [models.yaml guide](docs/models-guide.md) | Model specs, presets and effort levels                     |
+[Research pack](docs/research-pack.md): the contract of a run's folder ·
+[models.yaml guide](docs/models-guide.md): model specs, presets, effort levels ·
+[Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Contributing
 
@@ -575,8 +393,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run
 ```
 
 Development starts with [CONTRIBUTING.md](CONTRIBUTING.md); the conventions for
-agent-assisted work are in [AGENTS.md](AGENTS.md). [Changelog](CHANGELOG.md) ·
-[Security](SECURITY.md)
+agent-assisted work are in [AGENTS.md](AGENTS.md).
 
 ## License
 
