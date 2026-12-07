@@ -1,6 +1,6 @@
 [project]
 name = "researchkit"
-version = "0.5.0"
+version = "0.5.1"
 description = "Define a topic, research everywhere with an LLM council: parallel AI web search synthesized into one cited report"
 readme = "README.md"
 license = "MIT"

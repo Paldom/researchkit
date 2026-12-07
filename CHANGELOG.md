@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-07
+
+### Docs
+
+- A shorter README: 400 lines, every section kept in compact form. Flags and
+  options it no longer lists are in `uv run researchkit <cmd> --help`.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
