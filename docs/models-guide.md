@@ -134,13 +134,18 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   Tavily and Exa search may still use their keys; `glm` has no harness route
   and is refused). Used by `advise`, `council`, `explore`, and the UI's
   "Harness only" mode.
+- `harness-optimal` — `harness_only`, every harness and angle, cost-tuned:
+  the Claude slot (research, writers, entity ledger, `/deslop`; repeated per
+  boost sub-run) runs Sonnet 5.5, while the once-per-run steps (council, boss
+  and boost super-summary, summarizer, improver) run the flagships. Effort
+  never below medium.
 - `harness-fast` — `harness` minus the time outliers, for the `explore-fast`
   skill. Providers run concurrently, so a run is as slow as its slowest
   member: measured here, the Codex research slot takes 16–55 min per run and
   Opus 11–42 (two sequential queries), while `agy` / `grokcli` / `kimicli`
   finish in 1–6. Also `harness_only`. The preset keeps the same CLIs but
   writes the summaries on `claude-sonnet-5-5`, seats a council without
-  Codex, and runs at effort `high`;
+  Codex, and runs at effort `medium`;
   the skill adds `--providers gemini grok kimi <keyless…>` (no `openai` /
   `claude` research slots) and `RESEARCHKIT_CLI_TIMEOUT=900` so a straggler
   is dropped instead of waited for.

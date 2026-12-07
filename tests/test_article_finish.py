@@ -84,7 +84,7 @@ def test_deslop_and_illustration_land_in_the_article(
     figure = [c for c in run.calls if c[0] == "claude" and "figure" in c[2]]
     assert len(figure) == 2  # draft, then review against the render
     assert figure[0][figure[0].index("--model") + 1] == af.ILLUSTRATION_MODEL
-    assert figure[0][figure[0].index("--effort") + 1] == "xhigh"
+    assert figure[0][figure[0].index("--effort") + 1] == "medium"
     assert figure[0][figure[0].index("--allowed-tools") + 1] == "Read,Write,Edit"
     assert done.lint["before"] == {"score": 40, "band": "mild"}
     cmd = next(c for c in run.calls if c[0] == "claude" and "/deslop" in c[2])

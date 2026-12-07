@@ -162,7 +162,8 @@ class TestRunDoctorAndReport:
             doctor_mod,
             "run_subprocess",
             lambda cmd, **k: _proc(
-                0, stdout="grok-4.7\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n"
+                0,
+                stdout="grok-4.7\ngemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\n",
             ),
         )
         results = run_doctor("harness")
@@ -376,7 +377,7 @@ class TestProbe:
         assert len(calls) == len(set(calls))  # each distinct spec probed once
         assert results["kimicli:kimi-code/k3.1-pro"].status == "fail"
         assert "quota" in results["kimicli:kimi-code/k3.1-pro"].detail
-        assert results["agy:gemini-4-hydrogen-high"].status == "warn"
+        assert results["agy:gemini-4-hydrogen-medium"].status == "warn"
         assert results["codex:gpt-6.2-sol"].status == "ok"
         # API slots are not probed unless asked (they bill tokens)
         assert not any(s.startswith(("gpt-", "glm-")) for s in calls)

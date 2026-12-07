@@ -162,30 +162,30 @@ presets:
     site_research: false
     models:
       openai: codex:gpt-6.2-sol # Codex CLI, ChatGPT-subscription billing
-      gemini: agy:gemini-4-hydrogen-high # Antigravity CLI, Google account (`agy models` lists ids; effort is baked into the id)
+      gemini: agy:gemini-4-hydrogen-medium # Antigravity CLI, Google account (`agy models` lists ids; effort is baked into the id)
       grok: grokcli:grok-4.7 # Grok CLI, grok.com subscription (`grok models` lists ids)
       perplexity: sonar # unused: not in the harness provider set
       tavily: tavily-search # unused
-      claude: claude:claude-opus-5-5 # Claude Code CLI, Claude subscription
+      claude: claude:claude-fable-5-2 # Claude Code CLI, Claude subscription
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan (`pi --list-models zai` lists ids); web search via z.ai's MCP servers
       kimi: kimicli:kimi-code/k3.1-pro # Kimi Code CLI, kimi.com subscription (aliases: the CLI's config.toml)
       summarizer: codex:gpt-6.2-sol # meta-summary via CLI (no API key; codex handles long prompts reliably)
       site_summarizer: codex:gpt-6.2-sol # CLI too (site research off by default in harness flows; connector SEARCH keys still apply if enabled)
       improver: codex:gpt-6.2-sol # CLI too (keyword synthesis / improve-topic without OpenAI key)
-    reasoning_effort: xhigh # codex/claude/grokcli honor it; agy has no effort control
+    reasoning_effort: medium # codex/claude/grokcli honor it; agy has no effort control
     perplexity_search_type: fast
     tavily_search_depth: fast
     claude_max_budget: 15.0 # opus + web search needs headroom (lazy cap, see header)
     council:
       # <spec>@<effort> sets per-member reasoning effort where supported.
       members:
-        - claude:claude-opus-5-5@xhigh
-        - codex:gpt-6.2-sol@xhigh
-        - agy:gemini-4-hydrogen-high # effort is part of the agy model id
+        - claude:claude-fable-5-2@medium
+        - codex:gpt-6.2-sol@medium
+        - agy:gemini-4-hydrogen-medium # effort is part of the agy model id
         - grokcli:grok-4.7
         - kimicli:kimi-code/k3.1-pro # effort comes from the CLI's config.toml [thinking]
-      boss: claude:claude-opus-5-5@xhigh
+      boss: claude:claude-fable-5-2@medium
     boost:
       enabled: true
       max_subprojects: 3 # harness sub-runs are slow; keep the fan-out tight
@@ -221,17 +221,72 @@ presets:
       summarizer: codex:gpt-6.2-sol # one long-prompt completion, not a research loop: fast enough
       site_summarizer: codex:gpt-6.2-sol
       improver: codex:gpt-6.2-sol
-    reasoning_effort: high
+    reasoning_effort: medium
     perplexity_search_type: fast
     tavily_search_depth: fast
     claude_max_budget: 15.0
     council:
       members:
-        - claude:claude-sonnet-5-5@high
+        - claude:claude-sonnet-5-5@medium
         - agy:gemini-4-hydrogen-medium
-        - grokcli:grok-4.7@high
+        - grokcli:grok-4.7@medium
         - kimicli:kimi-code/k3
-      boss: claude:claude-opus-5-5@high # one synthesis call; quality matters more than the minutes here
+      boss: claude:claude-opus-5-5@medium # one synthesis call; quality matters more than the minutes here
+    boost:
+      enabled: true
+      max_subprojects: 3
+    plugins:
+      webui:
+        sites: [chatgpt]
+
+  harness-optimal:
+    # `harness` with the spend moved to where calls are few. The per-run bulk
+    # (the Claude slot: research, 3 writers, the entity ledger's ~1 call per
+    # 15k archive words, /deslop; repeated per boost sub-run) runs on Sonnet;
+    # the once-per-run steps (council, boss = boost super-summary, summarizer,
+    # improver) get the flagships. Effort never below medium.
+    description: Subscription-only, every harness and angle, cost-tuned — Sonnet for the per-run bulk, flagships for the council and summaries
+    harness_only: true
+    providers:
+      [
+        openai,
+        gemini,
+        grok,
+        claude,
+        kimi,
+        glm,
+        hackernews,
+        skillsh,
+        arxiv,
+        stackexchange,
+        openalex,
+      ]
+    site_research: false
+    models:
+      openai: codex:gpt-6.2-sol
+      gemini: agy:gemini-4-hydrogen-medium
+      grok: grokcli:grok-4.7
+      perplexity: sonar # unused
+      tavily: tavily-search # unused
+      claude: claude:claude-sonnet-5-5 # research + writers + entity ledger + /deslop
+      github: codex:gpt-6.2-sol
+      glm: pi:glm-5.4
+      kimi: kimicli:kimi-code/k3 # research is bulk; k3.1-pro sits in the council
+      summarizer: codex:gpt-6.2-astra # one meta-summary per run
+      site_summarizer: codex:gpt-6.2-sol
+      improver: codex:gpt-6.2-astra # keywords / topic rewrite, a few calls
+    reasoning_effort: medium
+    perplexity_search_type: fast
+    tavily_search_depth: fast
+    claude_max_budget: 10.0
+    council:
+      members:
+        - claude:claude-fable-5-2@medium
+        - codex:gpt-6.2-astra@medium
+        - agy:gemini-4-hydrogen-high
+        - grokcli:grok-4.7@high
+        - kimicli:kimi-code/k3.1-pro
+      boss: claude:claude-fable-5-2@high # also writes the boost super-summary
     boost:
       enabled: true
       max_subprojects: 3
@@ -254,18 +309,18 @@ presets:
       summarizer: codex:gpt-6.2-sol # meta-summary on the CLI
       site_summarizer: gemini-3.5-flash-lite # API: site research is high-volume, keep it fast/cheap
       improver: codex:gpt-6.2-sol # keyword synthesis / improve-topic on the CLI
-    reasoning_effort: high
+    reasoning_effort: medium
     perplexity_search_type: fast
     tavily_search_depth: advanced
     claude_max_budget: 10.0
     council:
       members:
-        - claude:claude-fable-5-2@xhigh
-        - codex:gpt-6.2-sol@xhigh
+        - claude:claude-fable-5-2@medium
+        - codex:gpt-6.2-sol@medium
         - gemini-3.8-flash # API member — mixing works here too
         - grokcli:grok-4.7
         - kimicli:kimi-code/kimi-for-coding
-      boss: claude:claude-opus-5-5@xhigh
+      boss: claude:claude-opus-5-5@medium
     boost:
       enabled: false
       max_subprojects: 4

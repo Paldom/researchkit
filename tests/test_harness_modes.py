@@ -472,9 +472,9 @@ class TestHarnessPreset:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         assert em.council_members == [
-            "claude:claude-opus-5-5@xhigh",
-            "codex:gpt-6.2-sol@xhigh",
-            "agy:gemini-4-hydrogen-high",
+            "claude:claude-fable-5-2@medium",
+            "codex:gpt-6.2-sol@medium",
+            "agy:gemini-4-hydrogen-medium",
             "grokcli:grok-4.7",
             "kimicli:kimi-code/k3.1-pro",
         ]
@@ -520,7 +520,7 @@ class TestClaudeSpecHelpers:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         gen = ClaudeFinalSummaryGenerator.from_effective_models(em)
-        assert gen.model == "claude-opus-5-5"
+        assert gen.model == "claude-fable-5-2"
 
 
 class TestSuperSummaryEffortStripping:
@@ -532,7 +532,7 @@ class TestSuperSummaryEffortStripping:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         gen = SuperSummaryGenerator.from_effective_models(em)
-        assert gen.model == "claude-opus-5-5"
+        assert gen.model == "claude-fable-5-2"
 
 
 class TestCliOnlyCouncilFallback:

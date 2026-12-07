@@ -6,7 +6,7 @@ first. It runs scripts (the noslop lint and verifier), so it needs a Claude
 Code session with tools, unlike the tool-less writers.
 
 The figure (owner, 2026-11-28: ``/illustrate`` did not draw well enough) is
-one self-contained HTML page designed by the top Claude model at ``xhigh``
+one self-contained HTML page designed by the top Claude model at ``medium``
 effort (``ILLUSTRATION_MODEL``), reviewed once against its own render, and
 screenshotted to PNG by headless Chrome. The HTML gets a CSP that blocks
 scripts and every network request before it is rendered. Both passes run in
@@ -51,9 +51,9 @@ logger = logging.getLogger(__name__)
 
 # The deslop skill family: the entry point and the siblings it calls.
 SKILLS = ("deslop", "deslop-verify", "slop-lint")
-# The figure designer: Claude's top model at its top-but-one effort tier.
+# The figure designer: Claude's top model at its medium effort.
 ILLUSTRATION_MODEL = "claude-fable-5-2"
-ILLUSTRATION_EFFORT = "xhigh"
+ILLUSTRATION_EFFORT = "medium"
 FIGURE_SIZE = (1600, 900)  # CSS px; rendered at 2x
 # Per figure call (draft, then review). Drafts took about 5 minutes; one ran
 # past 11, and an article must not wait half an hour for its picture.

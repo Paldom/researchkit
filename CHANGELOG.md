@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `harness-optimal` preset: subscription-only with every harness, keyless
+  source, the council and boost, cost-tuned. The Claude slot (research,
+  writers, entity ledger, `/deslop`, repeated per boost sub-run) runs Sonnet
+  5.5; the once-per-run steps get the flagships (council of Fable 5.2, GPT-6.2
+  Astra, Gemini 4 Hydrogen High, Grok 4.7 @high, Kimi K3.1 Pro; Fable 5.2
+  @high as boss and boost super-summary; Astra for the summarizer and
+  improver). Effort is medium or higher everywhere.
+
+## [0.5.2] - 2026-12-07
+
+### Changed
+
+- Every preset that ran at reasoning effort `high` or `xhigh` (`harness`,
+  `harness-fast`, `hybrid`, and their council members and bosses) now runs at
+  `medium`, and the article figure is designed at `medium`: a subscription run
+  used a large share of the plan's quota. Gemini on Antigravity moves to
+  `gemini-4-hydrogen-medium`. `advise-max` is unchanged.
+- The `harness` preset (`explore`, `advise`, `council`) runs its Claude slots
+  on `claude-fable-5-2` instead of `claude-opus-5-5`.
+
 ## [0.5.1] - 2026-12-07
 
 ### Docs
