@@ -53,6 +53,7 @@ presets:
       perplexity: sonar
       tavily: tavily-search # display name only (search API)
       claude: claude:claude-sonnet-5-5 # plain two-query mode; `deep:<model>` opt-in (see header)
+      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: gpt-6-luna
       glm: glm-5.4
       kimi: kimi-k3 # Moonshot API (opt-in via --providers kimi)
@@ -87,6 +88,7 @@ presets:
       perplexity: sonar
       tavily: tavily-search
       claude: claude:claude-haiku-5-5
+      writer: claude:claude-haiku-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: gpt-6-luna
       glm: glm-5-turbo # z.ai retired glm-4.7-flashx; turbo is the cheap tier now
       kimi: kimi-k3
@@ -107,6 +109,7 @@ presets:
       perplexity: sonar-pro
       tavily: tavily-search
       claude: claude:claude-sonnet-5-5
+      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: gpt-6-luna
       glm: glm-5.4
       kimi: kimi-k3
@@ -127,6 +130,7 @@ presets:
       perplexity: sonar
       tavily: tavily-search
       claude: claude:claude-sonnet-5-5
+      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: gpt-6-luna
       glm: glm-5.4
       kimi: kimi-k3
@@ -167,6 +171,7 @@ presets:
       perplexity: sonar # unused: not in the harness provider set
       tavily: tavily-search # unused
       claude: claude:claude-fable-5-2 # Claude Code CLI, Claude subscription
+      writer: claude:claude-fable-5-2 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan (`pi --list-models zai` lists ids); web search via z.ai's MCP servers
       kimi: kimicli:kimi-code/k3.1-pro # Kimi Code CLI, kimi.com subscription (aliases: the CLI's config.toml)
@@ -214,7 +219,8 @@ presets:
       grok: grokcli:grok-4.7
       perplexity: sonar # unused
       tavily: tavily-search # unused
-      claude: claude:claude-sonnet-5-5 # the writers (report body, then lead + article) run here
+      claude: claude:claude-sonnet-5-5 # entity ledger (the research slot is not in this preset's set)
+      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan; not in this preset's provider set
       kimi: kimicli:kimi-code/k3
@@ -239,6 +245,62 @@ presets:
       webui:
         sites: [chatgpt]
 
+  harness-optimal:
+    # `harness` with the spend moved to where calls are few. The bulk (the
+    # Claude research slot and the entity ledger's ~1 call per 15k archive
+    # words, repeated per boost sub-run) runs on Sonnet; the steps with a
+    # handful of calls (writers, council, boss = boost super-summary,
+    # summarizer, improver) get the flagships. Effort never below medium.
+    description: Subscription-only, every harness and angle, cost-tuned — Sonnet for the Claude research slot and entity ledger, flagships for the writers, council and summaries
+    harness_only: true
+    providers:
+      [
+        openai,
+        gemini,
+        grok,
+        claude,
+        kimi,
+        glm,
+        hackernews,
+        skillsh,
+        arxiv,
+        stackexchange,
+        openalex,
+      ]
+    site_research: false
+    models:
+      openai: codex:gpt-6.2-sol
+      gemini: agy:gemini-4-hydrogen-medium
+      grok: grokcli:grok-4.7
+      perplexity: sonar # unused
+      tavily: tavily-search # unused
+      claude: claude:claude-sonnet-5-5 # research + entity ledger (bulk: grows with the archive)
+      writer: claude:claude-fable-5-2 # report body, lead, article, /deslop: a handful of calls
+      github: codex:gpt-6.2-sol
+      glm: pi:glm-5.4
+      kimi: kimicli:kimi-code/k3 # research is bulk; k3.1-pro sits in the council
+      summarizer: codex:gpt-6.2-astra # one meta-summary per run
+      site_summarizer: codex:gpt-6.2-sol
+      improver: codex:gpt-6.2-astra # keywords / topic rewrite, a few calls
+    reasoning_effort: medium
+    perplexity_search_type: fast
+    tavily_search_depth: fast
+    claude_max_budget: 10.0
+    council:
+      members:
+        - claude:claude-fable-5-2@medium
+        - codex:gpt-6.2-astra@medium
+        - agy:gemini-4-hydrogen-high
+        - grokcli:grok-4.7@high
+        - kimicli:kimi-code/k3.1-pro
+      boss: claude:claude-fable-5-2@high # also writes the boost super-summary
+    boost:
+      enabled: true
+      max_subprojects: 3
+    plugins:
+      webui:
+        sites: [chatgpt]
+
   hybrid:
     description: Harnesses + search APIs + site research combined — CLI subscriptions for reasoning, API endpoints for breadth
     models:
@@ -248,6 +310,7 @@ presets:
       perplexity: sonar # search API
       tavily: tavily-search # search API
       claude: claude:claude-opus-5-5 # harness (Claude subscription)
+      writer: claude:claude-opus-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
       github: gpt-6-luna
       glm: glm-5.4
       kimi: kimicli:kimi-code/kimi-for-coding # harness (kimi.com subscription; K2.7, faster than k3)

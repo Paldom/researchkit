@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `writer` model slot: the Claude Code writers (report body, lead, article,
+  `/deslop`, rubric) run on it, while the entity ledger and `verify` stay on
+  the `claude` slot, since their call count grows with the archive. Omitted,
+  it falls back to `claude`; every bundled preset sets it to its `claude`
+  value, so their behavior and fingerprints are unchanged.
+- `harness-optimal` preset: subscription-only with every harness, keyless
+  source, the council and boost, cost-tuned. The Claude research slot and the
+  entity ledger run Sonnet 5.5; the steps with a handful of calls get the
+  flagships: writers on Fable 5.2, a council of Fable 5.2, GPT-6.2 Astra,
+  Gemini 4 Hydrogen High, Grok 4.7 @high and Kimi K3.1 Pro, Fable 5.2 @high
+  as boss and boost super-summary, Astra for the summarizer and improver.
+  Effort is medium or higher everywhere.
+
 ## [0.5.2] - 2026-12-07
 
 ### Changed

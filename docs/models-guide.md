@@ -18,7 +18,8 @@ presets:
       openai: gpt-6-luna # provider slots — one per provider
       gemini: agy:gemini-4-hydrogen-high
       grok: grokcli:grok-4.7
-      claude: claude:claude-sonnet-5-5
+      claude: claude:claude-sonnet-5-5 # research slot + entity ledger + verify
+      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop, rubric; omitted = claude
       kimi: kimicli:kimi-code/k3.1-pro
       summarizer: gemini-3.8-flash # cross-provider meta-summary
       site_summarizer: gemini-3.5-flash-lite
@@ -134,6 +135,11 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   Tavily and Exa search may still use their keys; `glm` has no harness route
   and is refused). Used by `advise`, `council`, `explore`, and the UI's
   "Harness only" mode.
+- `harness-optimal` — `harness_only`, every harness and angle, cost-tuned:
+  the Claude research slot and the entity ledger (repeated per boost
+  sub-run) run Sonnet 5.5, while the steps with a handful of calls (writers,
+  council, boss and boost super-summary, summarizer, improver) run the
+  flagships. Effort never below medium.
 - `harness-fast` — `harness` minus the time outliers, for the `explore-fast`
   skill. Providers run concurrently, so a run is as slow as its slowest
   member: measured here, the Codex research slot takes 16–55 min per run and

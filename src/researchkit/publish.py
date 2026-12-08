@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import dataclasses
 import logging
 import re
 from collections.abc import Callable
@@ -140,10 +141,19 @@ class Publication:
         }
 
 
-def _writers(em: EffectiveModels | None) -> tuple[str, float]:
-    """Model and budget the preset gives its Claude writers."""
+def _claude_slot(em: EffectiveModels | None) -> tuple[str, float]:
+    """Model and budget of the preset's ``claude`` slot: the bulk calls
+    (entity ledger, verify batches) that scale with the archive."""
     base = ArticleGenerator.from_effective_models(em)
     return base.model, base.max_budget
+
+
+def _writers(em: EffectiveModels | None) -> tuple[str, float]:
+    """Model and budget of the preset's writers: the ``writer`` slot, else
+    the ``claude`` slot."""
+    if em is not None and em.writer:
+        em = dataclasses.replace(em, claude=em.writer)
+    return _claude_slot(em)
 
 
 def _sources_md(sources: list[EvidenceSource]) -> str:
@@ -363,6 +373,7 @@ def publish(
         }
     )
     # The ledger reads only the archive, so it runs beside the body writer.
+    ledger_model, ledger_budget = _claude_slot(effective_models)
     ledger_pool = ThreadPoolExecutor(max_workers=1)
     ledger_job = ledger_pool.submit(
         contextvars.copy_context().run,
@@ -370,8 +381,8 @@ def publish(
         topic,
         evidence,
         [r.raw_text for r in bundle.provider_results if r.is_success],
-        model,
-        budget,
+        ledger_model,
+        ledger_budget,
     )
     body_writer = _Writer(
         get_report_body_system_prompt(),
