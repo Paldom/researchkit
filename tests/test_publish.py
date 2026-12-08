@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 from typing import Any
@@ -462,3 +463,15 @@ def test_a_bold_lead_in_ends_its_own_sentence() -> None:
         "**Claude Code.**",
         "`WebSearch` returns titles [3].",
     ]
+
+
+def test_writer_slot_splits_writers_from_ledger() -> None:
+    from researchkit.publish import _claude_slot, _writers
+    from researchkit.system_config import SystemConfigManager
+
+    em = SystemConfigManager().resolve_effective_models("harness-optimal")
+    assert _writers(em)[0] == "claude-fable-5-2"
+    assert _claude_slot(em)[0] == "claude-sonnet-5-5"
+    # A duplicated writer leaves the fingerprint as it was without one.
+    same = dataclasses.replace(em, writer=em.claude)
+    assert same.fingerprint() == dataclasses.replace(em, writer="").fingerprint()
