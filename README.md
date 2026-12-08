@@ -164,12 +164,12 @@ Keys live in `.env` (see [`.env.example`](.env.example)); models, presets,
 budgets and CLI-backed modes in [`models.yaml`](models.yaml)
 ([guide](docs/models-guide.md)).
 
-| Setting                                  | Default              | Effect                                                    |
-| ---------------------------------------- | -------------------- | --------------------------------------------------------- |
-| `--providers a,b`                        | the four defaults    | Choose providers, including opt-in and keyless ones       |
-| `--preset NAME`                          | `default`            | Switch the pipeline: `optimal`, `harness`, `harness-fast` |
-| `--no-materials` / `--materials-limit N` | archive every source | Skip or cap the source download                           |
-| `RESEARCHKIT_PROJECTS_DIR`               | `./projects`         | Where runs are written                                    |
+| Setting                                  | Default              | Effect                                                                       |
+| ---------------------------------------- | -------------------- | ---------------------------------------------------------------------------- |
+| `--providers a,b`                        | the four defaults    | Choose providers, including opt-in and keyless ones                          |
+| `--preset NAME`                          | `default`            | Switch the pipeline: `optimal`, `harness`, `harness-fast`, `harness-optimal` |
+| `--no-materials` / `--materials-limit N` | archive every source | Skip or cap the source download                                              |
+| `RESEARCHKIT_PROJECTS_DIR`               | `./projects`         | Where runs are written                                                       |
 
 <details>
 <summary><b>Every provider, what it needs and what it adds</b></summary>

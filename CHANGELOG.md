@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `harness-optimal` preset: subscription-only with every harness, keyless
+  source, the council and boost, cost-tuned. The Claude slot (research,
+  writers, entity ledger, `/deslop`, repeated per boost sub-run) runs Sonnet
+  5.5; the once-per-run steps get the flagships (council of Fable 5.2, GPT-6.2
+  Astra, Gemini 4 Hydrogen High, Grok 4.7 @high, Kimi K3.1 Pro; Fable 5.2
+  @high as boss and boost super-summary; Astra for the summarizer and
+  improver). Effort is medium or higher everywhere.
+
 ## [0.5.2] - 2026-12-07
 
 ### Changed

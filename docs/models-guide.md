@@ -134,6 +134,11 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   Tavily and Exa search may still use their keys; `glm` has no harness route
   and is refused). Used by `advise`, `council`, `explore`, and the UI's
   "Harness only" mode.
+- `harness-optimal` — `harness_only`, every harness and angle, cost-tuned:
+  the Claude slot (research, writers, entity ledger, `/deslop`; repeated per
+  boost sub-run) runs Sonnet 5.5, while the once-per-run steps (council, boss
+  and boost super-summary, summarizer, improver) run the flagships. Effort
+  never below medium.
 - `harness-fast` — `harness` minus the time outliers, for the `explore-fast`
   skill. Providers run concurrently, so a run is as slow as its slowest
   member: measured here, the Codex research slot takes 16–55 min per run and
