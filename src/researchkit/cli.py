@@ -37,10 +37,11 @@ from researchkit.service import SocialResearchService
 # `agy models` (xhigh is its top tier) but was not callable that day (quota);
 # grok-4.7 is still `grok models`' default.
 # 2026-12-05: Kimi `k3.1-pro` answered; Gemini 4 Hydrogen still uncalled (quota).
+# 2026-12-15: `codex exec -m gpt-6.3-astra` answered (Codex's newest).
 # Updating pins: see AGENTS.md.
 MAX_EFFORT_HARNESSES = [
     "claude:claude-fable-5-2@max",
-    "codex:gpt-6.2-astra@ultra",
+    "codex:gpt-6.3-astra@ultra",
     "agy:gemini-4-hydrogen-xhigh",
     "grokcli:grok-4.7@xhigh",
     "kimicli:kimi-code/k3.1-pro",
@@ -219,7 +220,7 @@ Site Research (optional):
         nargs="+",
         default=None,
         help=(
-            "Member specs override, e.g. claude:claude-opus-5-5@xhigh codex:gpt-6.2-astra "
+            "Member specs override, e.g. claude:claude-opus-5-5@xhigh codex:gpt-6.3-astra "
             "(default: the harness preset's council members)"
         ),
     )

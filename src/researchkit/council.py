@@ -230,7 +230,7 @@ class ConsultResult:
 def split_effort_spec(spec: str) -> tuple[str, str | None]:
     """Split a ``<spec>@<effort>`` member string.
 
-    ``"codex:gpt-6.2-astra@xhigh"`` -> ``("codex:gpt-6.2-astra", "xhigh")``;
+    ``"codex:gpt-6.3-astra@xhigh"`` -> ``("codex:gpt-6.3-astra", "xhigh")``;
     specs without a trailing ``@<word>`` pass through with ``None``.
     """
     base, sep, effort = spec.rpartition("@")
