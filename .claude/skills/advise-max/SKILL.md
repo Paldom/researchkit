@@ -1,6 +1,6 @@
 ---
 name: advise-max
-description: Asks the cutting-edge flagship of every logged-in coding-agent CLI at maximum reasoning effort (Claude Fable 5.2 @max, Codex GPT-6.2 Astra @ultra, Gemini 4 Hydrogen XHigh, Grok 4.7 @xhigh, Kimi K3.1 Pro) the same question, side by side — subscription auth, zero API keys. Use when the user wants the strongest possible second opinions, "ask the best models", "max-effort advice", "advise-max", or a hard question worth top-tier reasoning. Not for quick/cheap opinions (use advise), a synthesized answer (use council), or web research (use explore).
+description: Asks the cutting-edge flagship of every logged-in coding-agent CLI at maximum reasoning effort (Claude Fable 5.2 @max, Codex GPT-6.3 Astra @ultra, Gemini 4 Hydrogen XHigh, Grok 4.7 @xhigh, Kimi K3.1 Pro) the same question, side by side — subscription auth, zero API keys. Use when the user wants the strongest possible second opinions, "ask the best models", "max-effort advice", "advise-max", or a hard question worth top-tier reasoning. Not for quick/cheap opinions (use advise), a synthesized answer (use council), or web research (use explore).
 argument-hint: "<question>"
 ---
 
@@ -22,7 +22,7 @@ deserve it.
    ```
 
    `--max` is the flagship set — today `claude:claude-fable-5-2@max`,
-   `codex:gpt-6.2-astra@ultra`, `agy:gemini-4-hydrogen-xhigh`,
+   `codex:gpt-6.3-astra@ultra`, `agy:gemini-4-hydrogen-xhigh`,
    `grokcli:grok-4.7@xhigh`, `kimicli:kimi-code/k3.1-pro` — defined once as
    `MAX_EFFORT_HARNESSES` in `src/researchkit/cli.py`. Change a flagship there
    and this skill, `advise --max` and `advise-session --max` all follow; pass
@@ -35,12 +35,12 @@ deserve it.
 Model notes (Claude and Codex verified live 2026-11-29; Antigravity listed
 that day but not callable, its quota was exhausted; Grok and Kimi unchanged
 since 2026-10-20): Claude Code's flagship is `claude-fable-5-2` (Fable 5.2,
-answers at `--effort max`). `gpt-6.2-astra` is the advise-max Codex pick
-("our most capable model" in Codex's own list; `gpt-6-astra` is now labelled
-previous generation, and the `harness` preset runs `gpt-6.2-sol` for
+answers at `--effort max`). `gpt-6.3-astra` is the advise-max Codex pick
+(newest in Codex's own list, answered 2026-12-15; `gpt-6.2-astra` and
+`gpt-6-astra` are earlier generations, and the `harness` preset runs `gpt-6.2-sol` for
 research). Effort is a REASONING TIER, never part of the model id —
-pass `-m gpt-6.2-astra` with `model_reasoning_effort`, since an id like
-`gpt-6.2-astra-ultra` does not exist. Astra accepts `ultra` and `xhigh`;
+pass `-m gpt-6.3-astra` with `model_reasoning_effort`, since an id like
+`gpt-6.3-astra-ultra` does not exist. Astra accepts `ultra` and `xhigh`;
 `ultra` is what this skill uses. Antigravity lists real ids (`agy models`
 prints `<id>\t<display name>`) and bakes the thinking level into the id, so
 pass `agy:gemini-4-hydrogen-xhigh` (Gemini 4 Hydrogen; `-high`, `-medium`

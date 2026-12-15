@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Codex's newest flagship, `gpt-6.3-astra`, replaces `gpt-6.2-astra` in the
+  flagship set (`advise --max`, the advise-max skill), the default council,
+  and the `harness-optimal` council, summarizer and improver; the `default`
+  preset's API council moves from `gpt-6-astra` to `gpt-6.3-astra`.
+
 ### Added
 
 - `writer` model slot: the Claude Code writers (report body, lead, article,
@@ -17,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `harness-optimal` preset: subscription-only with every harness, keyless
   source, the council and boost, cost-tuned. The Claude research slot and the
   entity ledger run Sonnet 5.5; the steps with a handful of calls get the
-  flagships: writers on Fable 5.2, a council of Fable 5.2, GPT-6.2 Astra,
+  flagships: writers on Fable 5.2, a council of Fable 5.2, GPT-6.3 Astra,
   Gemini 4 Hydrogen High, Grok 4.7 @high and Kimi K3.1 Pro, Fable 5.2 @high
   as boss and boost super-summary, Astra for the summarizer and improver.
   Effort is medium or higher everywhere.
