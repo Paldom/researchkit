@@ -96,12 +96,14 @@ class GitHubProvider(BaseProvider):
     def _resolve_keywords(self, topic: str) -> list[str]:
         """Return keywords for GitHub API search.
 
-        Uses user-supplied keywords from the central pipeline if available,
-        otherwise falls back to the topic itself.
+        The run's keywords (or the topic), each cut to its key terms: GitHub
+        search ANDs every term, so a seed phrase like "ESLint vs Biome vs
+        Oxlint 2026" matched 0 repositories where "ESLint Biome Oxlint"
+        matched 15 (2026-12-16).
         """
-        if self.keywords:
-            return list(self.keywords)
-        return [topic]
+        from researchkit.queries import search_queries
+
+        return search_queries(topic, self.keywords) or [topic]
 
     # ------------------------------------------------------------------
     # GitHub API search (keyword-based)
@@ -196,7 +198,7 @@ class GitHubProvider(BaseProvider):
                     label="github.search.issues",
                     provider=self.provider_name,
                     params={
-                        "q": f"{keyword} created:>{cutoff}",
+                        "q": f"{keyword} is:issue created:>{cutoff}",  # 422 without is:
                         "sort": "updated",
                         "order": "desc",
                         "per_page": 15,
