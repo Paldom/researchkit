@@ -823,3 +823,28 @@ def test_cli_providers_default_defers_to_the_preset() -> None:
         "harness-fast", args.providers, None
     )
     assert "openai" not in providers and "perplexity" not in providers
+
+
+def test_github_search_uses_short_queries_and_is_issue(monkeypatch) -> None:
+    from researchkit.providers import github_provider as gp
+
+    seen: list[str] = []
+
+    class _Resp:
+        status_code = 200
+
+        def raise_for_status(self) -> None: ...
+
+        def json(self) -> dict[str, object]:
+            return {"items": []}
+
+    def fake_get(url: str, **kw: object) -> _Resp:
+        seen.append(str(kw["params"]["q"]))  # type: ignore[index]
+        return _Resp()
+
+    monkeypatch.setattr(gp.requests, "get", fake_get)
+    p = gp.GitHubProvider(keywords=["ESLint vs Biome vs Oxlint 2026"])
+    p._search_github_api(p._resolve_keywords("Node linting"), 30)
+    assert "ESLint Biome Oxlint pushed:>" in " | ".join(seen)
+    assert all("vs" not in q.split() for q in seen)
+    assert any(" is:issue " in q for q in seen)
