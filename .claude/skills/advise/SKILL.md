@@ -38,9 +38,9 @@ requiring repo file access — members answer from model knowledge only.
    answer — if the user wants synthesis, run `/council` instead.
 
 Default members come from the `harness` preset in `models.yaml`
-(claude:claude-fable-5-2@medium, codex:gpt-6.2-sol@medium,
+(claude:claude-fable-5-2@medium, codex:gpt-6.3-astra@medium,
 agy:gemini-4-hydrogen-medium, grokcli:grok-4.7, kimicli:kimi-code/k3.1-pro).
-Override per run: `--harnesses codex:gpt-6.2-sol grokcli:grok-4.7` (a
+Override per run: `--harnesses codex:gpt-6.3-astra grokcli:grok-4.7` (a
 `@<effort>` suffix sets reasoning effort where the CLI supports it).
 `uv run researchkit doctor --preset harness` verifies every pin before
 spending anything.

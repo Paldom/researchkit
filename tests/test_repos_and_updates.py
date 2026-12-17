@@ -334,3 +334,37 @@ class TestPipelineEnrichment:
     def test_no_cited_repos_is_a_no_op(self, tmp_path: Path) -> None:
         assert repos_mod.extract_repos_for_run(tmp_path, _result("https://x.dev")) == []
         assert not (tmp_path / "repos").exists()
+
+
+def test_mentions_in_answers_and_skills_sh_pages_count_most_mentioned_first() -> None:
+    result = {
+        "provider_results": [
+            {
+                "sources": [{"url": "https://github.com/a/once"}],
+                "content": "See https://github.com/b/twice, and "
+                "[b](https://github.com/B/twice/tree/main).",
+            }
+        ],
+        "site_research": {
+            "items": ["https://skills.sh/c/skills/pdf https://skills.sh/api/x/y"]
+        },
+    }
+    assert repos_mod.extract_repo_urls(result) == [
+        "https://github.com/b/twice",
+        "https://github.com/a/once",
+        "https://github.com/c/skills",
+    ]
+
+
+def test_every_skill_in_a_repo_is_catalogued(tmp_path: Path) -> None:
+    for name in ("pdf", "xlsx"):
+        (tmp_path / "skills" / name).mkdir(parents=True)
+        (tmp_path / "skills" / name / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Work with {name} files.\n---\n\nBody",
+            encoding="utf-8",
+        )
+    harvested = repos_mod.harvest_repo(tmp_path)
+    assert harvested["skills"] == [
+        "pdf (skills/pdf): Work with pdf files.",
+        "xlsx (skills/xlsx): Work with xlsx files.",
+    ]

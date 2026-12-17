@@ -45,7 +45,7 @@ model's raw answer (that is `/advise`), sourced/cited research (that is
    first valid member's (deterministic fallback) — say so when relaying.
 
 Members/boss default to the `harness` preset in `models.yaml`
-(claude:claude-fable-5-2@medium, codex:gpt-6.2-sol@medium,
+(claude:claude-fable-5-2@medium, codex:gpt-6.3-astra@medium,
 agy:gemini-4-hydrogen-medium, grokcli:grok-4.7, kimicli:kimi-code/k3.1-pro;
 boss claude:claude-fable-5-2@medium); override with `--harnesses <specs…>`
 and `--boss <spec>` (specs accept `@<effort>`). `uv run researchkit doctor

@@ -596,6 +596,10 @@ class SocialResearchService:
             if repo_job is not None and repo_pool is not None:
                 repo_cards = repo_job.result()
                 repo_pool.shutdown()
+                if repo_dir is not None and bundle.repo_extracts:
+                    from researchkit.materials import record_repo_extracts
+
+                    record_repo_extracts(repo_dir, bundle.repo_extracts)
 
             # --- Publication (PLAN 2.4-2.11) ---------------------------------
             written: dict[str, str | None] = {}

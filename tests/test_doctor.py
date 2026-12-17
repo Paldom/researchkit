@@ -378,7 +378,7 @@ class TestProbe:
         assert results["kimicli:kimi-code/k3.1-pro"].status == "fail"
         assert "quota" in results["kimicli:kimi-code/k3.1-pro"].detail
         assert results["agy:gemini-4-hydrogen-medium"].status == "warn"
-        assert results["codex:gpt-6.2-sol"].status == "ok"
+        assert results["codex:gpt-6.3-astra"].status == "ok"
         # API slots are not probed unless asked (they bill tokens)
         assert not any(s.startswith(("gpt-", "glm-")) for s in calls)
 

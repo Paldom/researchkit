@@ -21,12 +21,14 @@ harvest budgets, and a hard cap on how many repos a run may clone.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import shutil
 import subprocess
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -139,6 +141,7 @@ class ClonedRepo:
     docs: list[tuple[str, str]] = field(default_factory=list)  # (path, text)
     api: list[str] = field(default_factory=list)  # public declarations
     tree: list[str] = field(default_factory=list)  # notable paths
+    skills: list[str] = field(default_factory=list)  # "name (path): description"
     extract_file: str = ""  # the written <slug>.md, relative to repos/
     deleted: bool = False
 
@@ -149,23 +152,38 @@ class ClonedRepo:
         return self.error is None and (self.path is not None or bool(self.docs))
 
 
-def extract_repo_urls(result: dict[str, Any]) -> list[str]:
-    """Distinct ``owner/name`` GitHub repo URLs cited anywhere in a run.
+_ANY_GITHUB = re.compile(r"https?://(?:www\.)?github\.com/[^\s)\]\"'<>`\\|]+", re.I)
+# skills.sh/<owner>/<repo>/<skill> is the GitHub repo <owner>/<repo>.
+_SKILLS_SH = re.compile(
+    r"https?://(?:www\.)?skills\.sh/([\w.-]+)/([\w.-]+)/[\w.-]", re.I
+)
+_SKILLS_SH_PAGES = frozenset({"api", "docs", "audits"})
 
-    Deep-links (``/issues/3``, ``/blob/main/x.py``) collapse to their repo, so
-    twelve citations into one project clone once.
+
+def extract_repo_urls(result: dict[str, Any]) -> list[str]:
+    """Distinct ``owner/name`` GitHub repos a run cited or mentioned.
+
+    Every github.com link anywhere in the result counts (sources, answer
+    text, plugin items such as web-UI deep research), and so does every
+    skills.sh skill page, which names its GitHub repo. Deep-links
+    (``/issues/3``, ``/blob/main/x.py``) collapse to their repo. Most-mentioned
+    first, so a clone cap keeps the repos the research leaned on.
     """
-    found: dict[str, str] = {}
-    for provider in result.get("provider_results") or []:
-        if not isinstance(provider, dict):
-            continue
-        for source in provider.get("sources") or []:
-            if not isinstance(source, dict):
-                continue
-            slug = _repo_slug(str(source.get("url") or ""))
-            if slug and slug not in found:
-                found[slug] = f"https://github.com/{slug}"
-    return list(found.values())
+    text = json.dumps(result, ensure_ascii=False)
+    slugs = [_repo_slug(m.group(0).rstrip(".,;:")) for m in _ANY_GITHUB.finditer(text)]
+    slugs += [
+        f"{m.group(1)}/{m.group(2)}"
+        for m in _SKILLS_SH.finditer(text)
+        if m.group(1).lower() not in _SKILLS_SH_PAGES
+    ]
+    counts: Counter[str] = Counter()
+    first: dict[str, str] = {}  # case-folded slug -> its first spelling
+    for slug in slugs:
+        if slug:
+            first.setdefault(slug.lower(), slug)
+            counts[slug.lower()] += 1
+    ranked = sorted(first, key=lambda k: -counts[k])  # stable: ties keep order
+    return [f"https://github.com/{first[k]}" for k in ranked]
 
 
 def _repo_slug(url: str) -> str | None:
@@ -287,7 +305,7 @@ def _harvest_docs(root: Path, files: list[Path]) -> list[tuple[str, str]]:
         stem = path.stem.lower()
         if stem == "readme" and path.parent == root:
             return (0, rel)
-        if stem in ("readme", "index", "getting-started", "quickstart"):
+        if stem in ("readme", "skill", "index", "getting-started", "quickstart"):
             return (1, rel)
         if rel.startswith(("docs/", "doc/", "documentation/")):
             return (2, rel)
@@ -344,6 +362,28 @@ def _harvest_api(root: Path, files: list[Path]) -> list[str]:
     return api
 
 
+_MAX_SKILLS = 200
+_FRONT_FIELD = re.compile(r"^(name|description):\s*(.+)$", re.MULTILINE)
+
+
+def _harvest_skills(root: Path, files: list[Path]) -> list[str]:
+    """Every agent skill in the repo (``SKILL.md``): name, path, description.
+
+    A skills repo can hold hundreds; the docs budget keeps a dozen in full,
+    this keeps the catalogue of all of them.
+    """
+    skills: list[str] = []
+    for path in sorted(f for f in files if f.name.lower() == "skill.md"):
+        fields = dict(_FRONT_FIELD.findall(_read_capped(path, 3000)))
+        rel = path.relative_to(root).parent.as_posix()
+        name = fields.get("name", "").strip("\"' ") or path.parent.name
+        desc = fields.get("description", "").strip("\"' ")[:300]
+        skills.append(f"{name} ({rel}): {desc}" if desc else f"{name} ({rel})")
+        if len(skills) >= _MAX_SKILLS:
+            break
+    return skills
+
+
 def _harvest_tree(root: Path, files: list[Path]) -> list[str]:
     """Directory shape: which folders hold how many files."""
     counts: dict[str, int] = {}
@@ -372,6 +412,7 @@ def harvest_repo(root: Path) -> dict[str, Any]:
         "docs": _harvest_docs(root, files),
         "api": _harvest_api(root, files),
         "tree": _harvest_tree(root, files),
+        "skills": _harvest_skills(root, files),
     }
 
 
@@ -411,6 +452,8 @@ def render_repo_extract(repo: ClonedRepo) -> str:
             "",
         ]
         lines += [f"- `{entry}`" for entry in repo.api] + [""]
+    if repo.skills:
+        lines += ["## Skills", ""] + [f"- {entry}" for entry in repo.skills] + [""]
     for rel, text in repo.docs:
         lines += [f"## {rel}", "", text, ""]
     return "\n".join(lines)
@@ -462,10 +505,13 @@ def clone_cited_repos(
 
 # Pipeline enrichment budgets. The report is already paid for by the time this
 # runs, so the step is bounded on every axis and never allowed to raise.
-_PIPELINE_MAX_REPOS = 5
-_PIPELINE_WORKERS = 3
-_PIPELINE_PER_REPO_S = 30.0
-_PIPELINE_DEADLINE_S = 90.0
+# Runs beside the archive download, which takes minutes anyway, so twenty
+# depth-1 clones six at a time cost little wall time. A skills run names ~300
+# repos; the cap keeps the most-mentioned.
+_PIPELINE_MAX_REPOS = 20
+_PIPELINE_WORKERS = 6
+_PIPELINE_PER_REPO_S = 45.0
+_PIPELINE_DEADLINE_S = 180.0
 # What reaches the final-analysis prompt per repo. The full harvest stays on
 # disk: ten repos of documentation would dwarf the providers' own findings,
 # which are the primary evidence.
@@ -485,6 +531,11 @@ def render_repo_card(repo: ClonedRepo) -> str:
         parts.append(f"structure: {', '.join(repo.tree[:6])}")
     if api:
         parts.append(f"public surface: {api}")
+    if repo.skills:
+        names = ", ".join(
+            entry.split(" (")[0] for entry in repo.skills[:_CARD_API_ITEMS]
+        )
+        parts.append(f"skills ({len(repo.skills)}): {names}")
     if doc:
         parts.append(f"docs: {doc[:_CARD_DOC_CHARS]}")
     return "\n".join(parts)
@@ -578,6 +629,7 @@ def _extract_single(
         entry.docs = harvested["docs"]
         entry.api = harvested["api"]
         entry.tree = harvested["tree"]
+        entry.skills = harvested["skills"]
     except Exception as e:  # a weird tree must not lose the whole run
         logger.warning("repo harvest failed for %s: %s", slug, e)
 

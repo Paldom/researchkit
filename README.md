@@ -283,9 +283,13 @@ coding-agent CLI it spawned is refused.
 
 ## Mine the cited repositories
 
-Cited GitHub repositories are primary artifacts: researchkit clones the top
-five, reads each and writes `repos/<owner>-<name>.md` (manifest, README, docs,
-public surface) before the report is written, then deletes the clones.
+GitHub repositories are primary artifacts: researchkit counts every repo the
+run cited or mentioned (sources, answer text, web-UI reports, skills.sh skill
+pages), clones the 20 most-mentioned, reads each and writes
+`repos/<owner>-<name>.md` (manifest, README, docs, public surface, every
+`SKILL.md` with its description) before the report is written, then deletes
+the clones. The extracts are archived with the sources, so they land in the
+run's brain.
 `--no-repos` skips it, `--keep-clones` keeps the trees, and
 `uv run researchkit repos <project>` does it on a finished run.
 
