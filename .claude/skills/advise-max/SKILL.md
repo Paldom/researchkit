@@ -37,7 +37,7 @@ that day but not callable, its quota was exhausted; Grok and Kimi unchanged
 since 2026-10-20): Claude Code's flagship is `claude-fable-5-2` (Fable 5.2,
 answers at `--effort max`). `gpt-6.3-astra` is the advise-max Codex pick
 (newest in Codex's own list, answered 2026-12-15; `gpt-6.2-astra` and
-`gpt-6-astra` are earlier generations, and the `harness` preset runs `gpt-6.2-sol` for
+`gpt-6-astra` are earlier generations; the harness presets run it at medium for
 research). Effort is a REASONING TIER, never part of the model id —
 pass `-m gpt-6.3-astra` with `model_reasoning_effort`, since an id like
 `gpt-6.3-astra-ultra` does not exist. Astra accepts `ultra` and `xhigh`;

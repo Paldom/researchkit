@@ -224,6 +224,29 @@ def _seal(manifest: dict[str, Any], project_dir: Path) -> None:
     )
 
 
+def record_repo_extracts(project_dir: Path, extracts: list[dict[str, Any]]) -> int:
+    """List repo extracts that finished after the archive in its manifest.
+
+    The archive and the repo harvest run side by side, so the archive's own
+    pass sees no extracts; without this they never reach the brain. Returns
+    the number of extract rows now listed.
+    """
+    index = project_dir / MATERIALS_DIRNAME / MANIFEST_FILENAME
+    if not index.is_file():
+        return 0
+    try:
+        manifest = json.loads(index.read_text(encoding="utf-8"))
+    except ValueError:
+        return 0
+    rows = _repo_extract_entries(project_dir, {"repo_extracts": extracts})
+    manifest["entries"] = [
+        e for e in manifest.get("entries") or [] if e.get("origin") != "repo_extract"
+    ] + rows
+    manifest["repo_extracts"] = len(rows)
+    _seal(manifest, project_dir)
+    return len(rows)
+
+
 def finalize_manifest(project_dir: Path) -> None:
     """Seal an existing manifest as complete once the claims are on disk."""
     index = project_dir / "materials" / MANIFEST_FILENAME
@@ -648,7 +671,7 @@ def _write_summary_fallback(
 
 
 def _repo_extract_entries(
-    project: Project, result: dict[str, Any]
+    project_dir: Path, result: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """Manifest rows for repo extracts already written under ``repos/``.
 
@@ -659,11 +682,11 @@ def _repo_extract_entries(
     consumers can tell it apart from a fetched web page.
     """
     rows: list[dict[str, Any]] = []
-    materials_dir = project.path / MATERIALS_DIRNAME
+    materials_dir = project_dir / MATERIALS_DIRNAME
     for extract in result.get("repo_extracts") or []:
         if not isinstance(extract, dict) or not extract.get("extract_file"):
             continue
-        path = project.path / "repos" / str(extract["extract_file"])
+        path = project_dir / "repos" / str(extract["extract_file"])
         if not path.is_file():
             continue
         copy_name = f"repo-{Path(str(extract['extract_file'])).name}"
@@ -903,7 +926,7 @@ def download_materials(
     # downstream brain should ingest, and listing them here means one manifest
     # describes the whole pack instead of two half-descriptions of it. They are
     # already on disk under repos/, so this records rather than re-fetches.
-    repo_entries = _repo_extract_entries(project, result)
+    repo_entries = _repo_extract_entries(project.path, result)
 
     manifest = {
         "schema_version": MANIFEST_SCHEMA_VERSION,

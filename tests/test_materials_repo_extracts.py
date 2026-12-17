@@ -51,3 +51,26 @@ def test_repo_extract_is_copied_into_materials_and_listed(tmp_path: Path) -> Non
     assert rows[0]["status"] == "fetched"
     assert (folder / "materials" / "repo-o-r.md").read_text(encoding="utf-8") == extract
     assert manifest["repo_extracts"] == 1
+
+
+def test_extracts_finished_after_the_archive_join_its_manifest(tmp_path: Path) -> None:
+    from researchkit.materials import record_repo_extracts
+
+    (tmp_path / "repos").mkdir()
+    (tmp_path / "materials").mkdir()
+    (tmp_path / "repos" / "o-r.md").write_text(
+        "---\nurl: x\n---\n# o-r\n", encoding="utf-8"
+    )
+    index = tmp_path / "materials" / "index.json"
+    index.write_text(json.dumps({"entries": [{"url": "u", "status": "failed"}]}))
+
+    extracts = [
+        {"url": "https://github.com/o/r", "slug": "o/r", "extract_file": "o-r.md"}
+    ]
+    assert record_repo_extracts(tmp_path, extracts) == 1
+    assert record_repo_extracts(tmp_path, extracts) == 1  # idempotent
+
+    manifest = json.loads(index.read_text())
+    assert [e.get("file") for e in manifest["entries"]] == [None, "repo-o-r.md"]
+    assert manifest["repo_extracts"] == 1
+    assert (tmp_path / "materials" / "repo-o-r.md").is_file()

@@ -165,19 +165,19 @@ presets:
       ]
     site_research: false
     models:
-      openai: codex:gpt-6.2-sol # Codex CLI, ChatGPT-subscription billing
+      openai: codex:gpt-6.3-astra # Codex CLI, ChatGPT-subscription billing
       gemini: agy:gemini-4-hydrogen-medium # Antigravity CLI, Google account (`agy models` lists ids; effort is baked into the id)
       grok: grokcli:grok-4.7 # Grok CLI, grok.com subscription (`grok models` lists ids)
       perplexity: sonar # unused: not in the harness provider set
       tavily: tavily-search # unused
       claude: claude:claude-fable-5-2 # Claude Code CLI, Claude subscription
       writer: claude:claude-fable-5-2 # report body, lead, article, /deslop (entity ledger stays on claude)
-      github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
+      github: codex:gpt-6.3-astra # GitHub REST search + analysis on Codex; the API-only github.com web search is skipped
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan (`pi --list-models zai` lists ids); web search via z.ai's MCP servers
       kimi: kimicli:kimi-code/k3.1-pro # Kimi Code CLI, kimi.com subscription (aliases: the CLI's config.toml)
-      summarizer: codex:gpt-6.2-sol # meta-summary via CLI (no API key; codex handles long prompts reliably)
-      site_summarizer: codex:gpt-6.2-sol # CLI too (site research off by default in harness flows; connector SEARCH keys still apply if enabled)
-      improver: codex:gpt-6.2-sol # CLI too (keyword synthesis / improve-topic without OpenAI key)
+      summarizer: codex:gpt-6.3-astra # meta-summary via CLI (no API key; codex handles long prompts reliably)
+      site_summarizer: codex:gpt-6.3-astra # CLI too (site research off by default in harness flows; connector SEARCH keys still apply if enabled)
+      improver: codex:gpt-6.3-astra # CLI too (keyword synthesis / improve-topic without OpenAI key)
     reasoning_effort: medium # codex/claude/grokcli honor it; agy has no effort control
     perplexity_search_type: fast
     tavily_search_depth: fast
@@ -186,7 +186,7 @@ presets:
       # <spec>@<effort> sets per-member reasoning effort where supported.
       members:
         - claude:claude-fable-5-2@medium
-        - codex:gpt-6.2-sol@medium
+        - codex:gpt-6.3-astra@medium
         - agy:gemini-4-hydrogen-medium # effort is part of the agy model id
         - grokcli:grok-4.7
         - kimicli:kimi-code/k3.1-pro # effort comes from the CLI's config.toml [thinking]
@@ -199,6 +199,7 @@ presets:
       # so the site list is the cost dial: one site per run unless you mean it.
       webui:
         sites: [chatgpt]
+        supervisor: claude:claude-fable-5-2 # Claude Code agent that checks the start and finish of each deep research
 
   harness-fast:
     # `harness` minus the time outliers. Providers run concurrently, so a run is
@@ -214,19 +215,19 @@ presets:
       [gemini, grok, kimi, hackernews, skillsh, arxiv, stackexchange, openalex]
     site_research: false
     models:
-      openai: codex:gpt-6.2-sol # kept for parity; explore-fast does not run this slot
+      openai: codex:gpt-6.3-astra # kept for parity; explore-fast does not run this slot
       gemini: agy:gemini-4-hydrogen-medium # `agy models` stopped listing gemini-3.8-flash-high (2026-12-05); medium for speed, not yet timed
       grok: grokcli:grok-4.7
       perplexity: sonar # unused
       tavily: tavily-search # unused
       claude: claude:claude-sonnet-5-5 # entity ledger (the research slot is not in this preset's set)
       writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop (entity ledger stays on claude)
-      github: codex:gpt-6.2-sol # GitHub REST search + analysis on Codex
+      github: codex:gpt-6.3-astra # GitHub REST search + analysis on Codex
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan; not in this preset's provider set
       kimi: kimicli:kimi-code/k3
-      summarizer: codex:gpt-6.2-sol # one long-prompt completion, not a research loop: fast enough
-      site_summarizer: codex:gpt-6.2-sol
-      improver: codex:gpt-6.2-sol
+      summarizer: codex:gpt-6.3-astra # one long-prompt completion, not a research loop: fast enough
+      site_summarizer: codex:gpt-6.3-astra
+      improver: codex:gpt-6.3-astra
     reasoning_effort: medium
     perplexity_search_type: fast
     tavily_search_depth: fast
@@ -244,6 +245,7 @@ presets:
     plugins:
       webui:
         sites: [chatgpt]
+        supervisor: claude:claude-sonnet-5-5 # Claude Code agent that checks the start and finish of each deep research
 
   harness-optimal:
     # `harness` with the spend moved to where calls are few. The bulk (the
@@ -269,18 +271,18 @@ presets:
       ]
     site_research: false
     models:
-      openai: codex:gpt-6.2-sol
+      openai: codex:gpt-6.3-astra
       gemini: agy:gemini-4-hydrogen-medium
       grok: grokcli:grok-4.7
       perplexity: sonar # unused
       tavily: tavily-search # unused
       claude: claude:claude-sonnet-5-5 # research + entity ledger (bulk: grows with the archive)
       writer: claude:claude-fable-5-2 # report body, lead, article, /deslop: a handful of calls
-      github: codex:gpt-6.2-sol
+      github: codex:gpt-6.3-astra
       glm: pi:glm-5.4
       kimi: kimicli:kimi-code/k3 # research is bulk; k3.1-pro sits in the council
       summarizer: codex:gpt-6.3-astra # one meta-summary per run
-      site_summarizer: codex:gpt-6.2-sol
+      site_summarizer: codex:gpt-6.3-astra
       improver: codex:gpt-6.3-astra # keywords / topic rewrite, a few calls
     reasoning_effort: medium
     perplexity_search_type: fast
@@ -300,11 +302,12 @@ presets:
     plugins:
       webui:
         sites: [chatgpt]
+        supervisor: claude:claude-fable-5-2 # Claude Code agent that checks the start and finish of each deep research
 
   hybrid:
     description: Harnesses + search APIs + site research combined — CLI subscriptions for reasoning, API endpoints for breadth
     models:
-      openai: codex:gpt-6.2-sol # harness (ChatGPT subscription)
+      openai: codex:gpt-6.3-astra # harness (ChatGPT subscription)
       gemini: gemini-3.8-flash # API — keeps one fast native search-grounded provider
       grok: grokcli:grok-4.7 # harness (grok.com subscription)
       perplexity: sonar # search API
@@ -314,9 +317,9 @@ presets:
       github: gpt-6-luna
       glm: glm-5.4
       kimi: kimicli:kimi-code/kimi-for-coding # harness (kimi.com subscription; K2.7, faster than k3)
-      summarizer: codex:gpt-6.2-sol # meta-summary on the CLI
+      summarizer: codex:gpt-6.3-astra # meta-summary on the CLI
       site_summarizer: gemini-3.5-flash-lite # API: site research is high-volume, keep it fast/cheap
-      improver: codex:gpt-6.2-sol # keyword synthesis / improve-topic on the CLI
+      improver: codex:gpt-6.3-astra # keyword synthesis / improve-topic on the CLI
     reasoning_effort: medium
     perplexity_search_type: fast
     tavily_search_depth: advanced
@@ -324,7 +327,7 @@ presets:
     council:
       members:
         - claude:claude-fable-5-2@medium
-        - codex:gpt-6.2-sol@medium
+        - codex:gpt-6.3-astra@medium
         - gemini-3.8-flash # API member — mixing works here too
         - grokcli:grok-4.7
         - kimicli:kimi-code/kimi-for-coding

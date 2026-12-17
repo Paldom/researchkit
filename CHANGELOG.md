@@ -13,8 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   flagship set (`advise --max`, the advise-max skill), the default council,
   and the `harness-optimal` council, summarizer and improver; the `default`
   preset's API council moves from `gpt-6-astra` to `gpt-6.3-astra`.
+- Every Codex slot in the harness presets (`harness`, `harness-fast`,
+  `harness-optimal`, `hybrid`) now runs `gpt-6.3-astra`, replacing
+  `gpt-6.2-sol` in research, GitHub, summaries and the council.
+
+### Fixed
+
+- Repo extracts never reached the brain: the archive ran beside the repo
+  harvest and listed none of them. They are now added to
+  `materials/index.json` once the harvest finishes.
 
 ### Added
+
+- Repo mining counts every repo a run cited or mentioned (answer text,
+  web-UI reports, skills.sh skill pages), most-mentioned first, and clones
+  20 instead of 5. Each extract catalogues every `SKILL.md` in the repo.
 
 - `writer` model slot: the Claude Code writers (report body, lead, article,
   `/deslop`, rubric) run on it, while the entity ledger and `verify` stay on
