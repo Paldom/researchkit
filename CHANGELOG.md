@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Changed
 
 - Codex's newest flagship, `gpt-6.3-astra`, replaces `gpt-6.2-astra` in the
