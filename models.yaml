@@ -195,10 +195,11 @@ presets:
       enabled: true
       max_subprojects: 3 # harness sub-runs are slow; keep the fan-out tight
     plugins:
-      # Each web-UI deep research is a browser session that streams for minutes,
-      # so the site list is the cost dial: one site per run unless you mean it.
+      # Every site runs in its own tab of one browser, all at once, so the run
+      # waits for the slowest one. Each is one deep research on that account's
+      # allowance (ChatGPT: 25 per 30 days); drop a site here to save it.
       webui:
-        sites: [chatgpt]
+        sites: [chatgpt, claude, gemini, perplexity]
         supervisor: claude:claude-fable-5-2 # Claude Code agent that checks the start and finish of each deep research
 
   harness-fast:
@@ -244,7 +245,7 @@ presets:
       max_subprojects: 3
     plugins:
       webui:
-        sites: [chatgpt]
+        sites: [chatgpt, claude, gemini, perplexity]
         supervisor: claude:claude-sonnet-5-5 # Claude Code agent that checks the start and finish of each deep research
 
   harness-optimal:
@@ -301,7 +302,7 @@ presets:
       max_subprojects: 3
     plugins:
       webui:
-        sites: [chatgpt]
+        sites: [chatgpt, claude, gemini, perplexity]
         supervisor: claude:claude-fable-5-2 # Claude Code agent that checks the start and finish of each deep research
 
   hybrid:
