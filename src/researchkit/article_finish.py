@@ -84,7 +84,7 @@ _ALLOWED_TOOLS = (
 _DENIED_TOOLS = "WebSearch,WebFetch"
 _UPDATE_TIMEOUT_S = 180.0
 _SKILL_DIRS = (Path.home() / ".agents" / "skills", Path.home() / ".claude" / "skills")
-_ANCHOR = re.compile(r"\[\d{1,3}(?:\s*[,;]\s*\d{1,3})*\]")
+_ANCHOR = re.compile(r"\[\d{1,4}(?:\s*[,;]\s*\d{1,4})*\]")
 _URL = re.compile(r"https?://[^\s)\]>\"']+")
 _NUMBER = re.compile(r"\d[\d,.]*%?")
 

@@ -13,8 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   super-summary and the run's brain: how a boosted run is finished after its
   writers hit a subscription limit, without new research.
 
+- A publication pass that dies at the lead or the article keeps its report
+  body and entity ledger (`publish_state.json`); the next `republish` resumes
+  from them. A finished pass deletes the file, so a republish of a whole
+  report is still a fresh rewrite.
+
 ### Fixed
 
+- Citations of source 1000 and up were left in the report as raw `[1048]`:
+  anchors are now read up to four digits.
 - A site connector whose batch search failed is no longer asked again once
   per keyword.
 - The harness presets run web UI deep research on all four sites.

@@ -21,6 +21,8 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import dataclasses
+import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable
@@ -325,6 +327,29 @@ def _ledger(
         return [], [], str(e)[:300]
 
 
+# Body and ledger of a pass whose later writers failed (see publish()).
+_STATE_FILE = "publish_state.json"
+
+
+def _kept_stage(
+    project_dir: Path | None, key: str
+) -> tuple[str, list[Entity], list[str]] | None:
+    """The body and ledger an unfinished pass left for the same evidence."""
+    if project_dir is None:
+        return None
+    try:
+        state = json.loads((project_dir / _STATE_FILE).read_text(encoding="utf-8"))
+        if state["key"] != key:
+            return None
+        return (
+            str(state["body"]),
+            [Entity(**e) for e in state["entities"]],
+            [str(u) for u in state["unverified"]],
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def publish(
     *,
     topic: str,
@@ -365,61 +390,90 @@ def publish(
         )
         for s in evidence.sources
     ]
+    state_key = hashlib.sha256(
+        "\n".join(
+            [topic, bundle.meta_summary, *(s.url for s in evidence.sources)]
+        ).encode()
+    ).hexdigest()
+    kept = _kept_stage(project_dir, state_key)
     emit(
         {
             "stage": "report_body",
-            "message": f"Writing report body ({len(sections)} sections)"
+            "message": "Reusing the report body and entity ledger of the last, "
+            "unfinished pass"
+            if kept
+            else f"Writing report body ({len(sections)} sections)"
             " and the entity ledger",
         }
     )
-    # The ledger reads only the archive, so it runs beside the body writer.
-    ledger_model, ledger_budget = _claude_slot(effective_models)
-    ledger_pool = ThreadPoolExecutor(max_workers=1)
-    ledger_job = ledger_pool.submit(
-        contextvars.copy_context().run,
-        _ledger,
-        topic,
-        evidence,
-        [r.raw_text for r in bundle.provider_results if r.is_success],
-        ledger_model,
-        ledger_budget,
-    )
-    body_writer = _Writer(
-        get_report_body_system_prompt(),
-        model=model,
-        max_budget=budget,
-        stage="report_body",
-    )
-    body = body_writer.write(
-        get_report_body_user_prompt(
-            topic,
-            days,
-            bundle.meta_summary,
-            packets,
-            source_rows,
-            provider_findings=_provider_findings(bundle),
-            repo_cards="\n\n".join(repo_cards or []),
-        )
-    )
-    if body is None:
-        errors["report_body"] = body_writer.last_error or "no output"
-        # The analysis is cited and still the best available body; say so.
-        body = (
-            "> The report writer failed; this is the cross-source analysis "
-            f"the report would have been written from.\n\n{bundle.meta_summary.strip()}"
-        )
-        body_written = False
-    else:
+    if kept:
+        body, entities, unverified = kept
         body_written = True
-    entities, unverified, ledger_error = ledger_job.result()
-    ledger_pool.shutdown()
-    if ledger_error:
-        errors["landscape"] = ledger_error
-    narrative_names = named_in(body, entities)
-    if body_written:
-        body = insert_landscape(
-            body, landscape_markdown(entities, unverified, top=REPORT_TOP)
+        narrative_names = named_in(body, entities)
+    else:
+        # The ledger reads only the archive, so it runs beside the body writer.
+        ledger_model, ledger_budget = _claude_slot(effective_models)
+        ledger_pool = ThreadPoolExecutor(max_workers=1)
+        ledger_job = ledger_pool.submit(
+            contextvars.copy_context().run,
+            _ledger,
+            topic,
+            evidence,
+            [r.raw_text for r in bundle.provider_results if r.is_success],
+            ledger_model,
+            ledger_budget,
         )
+        body_writer = _Writer(
+            get_report_body_system_prompt(),
+            model=model,
+            max_budget=budget,
+            stage="report_body",
+        )
+        written = body_writer.write(
+            get_report_body_user_prompt(
+                topic,
+                days,
+                bundle.meta_summary,
+                packets,
+                source_rows,
+                provider_findings=_provider_findings(bundle),
+                repo_cards="\n\n".join(repo_cards or []),
+            )
+        )
+        if written is None:
+            errors["report_body"] = body_writer.last_error or "no output"
+            # The analysis is cited and still the best available body; say so.
+            body = (
+                "> The report writer failed; this is the cross-source analysis "
+                f"the report would have been written from.\n\n{bundle.meta_summary.strip()}"
+            )
+            body_written = False
+        else:
+            body, body_written = written, True
+        entities, unverified, ledger_error = ledger_job.result()
+        ledger_pool.shutdown()
+        if ledger_error:
+            errors["landscape"] = ledger_error
+        narrative_names = named_in(body, entities)
+        if body_written:
+            body = insert_landscape(
+                body, landscape_markdown(entities, unverified, top=REPORT_TOP)
+            )
+        if body_written and not ledger_error and project_dir is not None:
+            # The two expensive stages (the ledger is a call per 15,000
+            # words of archive). Kept until a pass finishes, so one that
+            # dies at the lead or the article resumes from here.
+            atomic_write_text(
+                project_dir / _STATE_FILE,
+                json.dumps(
+                    {
+                        "key": state_key,
+                        "body": body,
+                        "entities": [asdict(e) for e in entities],
+                        "unverified": unverified,
+                    }
+                ),
+            )
     if project_dir is not None:  # the complete ledger, or no stale one
         full = landscape_markdown(
             entities, unverified, urls={s.n: s.url for s in evidence.sources}
@@ -511,6 +565,8 @@ def publish(
                 "notes": done.notes,
                 "lint": done.lint,
             }
+    if project_dir is not None and lead is not None and article is not None:
+        (project_dir / _STATE_FILE).unlink(missing_ok=True)
     issues = check_publication({"report.md": report_text}, cited, archive_text)
     if article:
         issues += _article_link_issues(article, evidence)

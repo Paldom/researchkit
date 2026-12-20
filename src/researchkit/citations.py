@@ -20,7 +20,9 @@ from typing import Any
 from researchkit.evidence import Evidence, EvidenceSource
 from researchkit.urls import canonical_url, host_of, origin_key
 
-_ANCHOR_GROUP = re.compile(r"\[(\d{1,3}(?:\s*[,;]\s*\d{1,3})*)\]")
+# Four digits: an archive passed 999 sources on 2026-12-20 and every citation
+# of source 1000 and up stayed in the report as a raw, unlinked "[1048]".
+_ANCHOR_GROUP = re.compile(r"\[(\d{1,4}(?:\s*[,;]\s*\d{1,4})*)\]")
 _MD_LINK = re.compile(r"\[([^\]\n]{1,200})\]\((https?://[^\s)]+)\)")
 _BARE_URL = re.compile(r"(?<![(\[<])\bhttps?://[^\s)\]>\"']+")
 # "as an AI" only where a model speaks of itself: "launched X as an AI
@@ -58,7 +60,7 @@ _META_TALK = re.compile(
 _SENTENCE = re.compile(
     r"(?:(?<=[.!?])|(?<=[.!?]\*\*)|(?<=[.!?][*_)\"'`]))\s+(?=[A-Z0-9\"'(\[*`])"
 )
-_LEADING_ANCHORS = re.compile(r"^(?:\[\d{1,3}(?:\s*[,;]\s*\d{1,3})*\]\s*)+")
+_LEADING_ANCHORS = re.compile(r"^(?:\[\d{1,4}(?:\s*[,;]\s*\d{1,4})*\]\s*)+")
 
 
 @dataclass

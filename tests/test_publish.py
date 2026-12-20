@@ -554,3 +554,62 @@ def test_republish_boosted_rewrites_subs_and_super_summary(
 
     with pytest.raises(ValueError, match="not a boosted run"):
         svc.republish_boosted(sub)
+
+
+def test_publish_resumes_from_the_body_of_an_unfinished_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pass that dies at the lead keeps its body and ledger for the next."""
+    import researchkit.publish as pub
+    from researchkit.aggregator import InsightBundle
+
+    monkeypatch.setenv("RESEARCHKIT_ARTICLE_FINISH", "0")
+    _project(tmp_path)
+    bundle = InsightBundle(
+        topic="t",
+        keywords=[],
+        days=7,
+        providers_queried=[],
+        meta_summary="## Codex caching\nCodex caches.",
+        provider_results=[],
+        individual_summaries={},
+    )
+    calls: list[str] = []
+    limit_reached = True
+
+    def write(self: Any, prompt: str) -> str | None:
+        calls.append(self.stage_name)
+        if self.stage_name == "report_body":
+            return "## Codex caches results\nIt caches."
+        if self.stage_name == "entities":
+            return "[]"
+        if limit_reached:
+            self.last_error = "limit"
+            return None
+        return (
+            "## TL;DR\nCaches." if self.stage_name == "report_lead" else "# A\n\nText."
+        )
+
+    monkeypatch.setattr(pub._Writer, "write", write)
+
+    def run() -> pub.Publication:
+        return pub.publish(
+            topic="t",
+            days=7,
+            bundle=bundle,
+            project_dir=tmp_path,
+            effective_models=None,
+            run_id="r",
+        )
+
+    first = run()
+    assert set(first.errors) == {"report_lead", "article"}
+    assert (tmp_path / "publish_state.json").is_file()
+
+    limit_reached = False
+    calls.clear()
+    second = run()
+    assert "report_body" not in calls and "entities" not in calls
+    assert not second.errors and "Codex caches results" in second.report_markdown
+    # Finished: the next republish is a fresh rewrite, not a replay.
+    assert not (tmp_path / "publish_state.json").exists()
