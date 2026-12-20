@@ -50,3 +50,18 @@ def test_corroboration_by_a_copy_fails_the_gate(tmp_path: Path) -> None:
         issues = check_publication({"report": cited.texts[0]}, cited, {})
         kinds = {i.kind for i in issues if i.hard}
         assert ("single_origin_corroboration" in kinds) is flagged
+
+
+def test_shared_hosts_count_each_paper_or_owner_once() -> None:
+    from researchkit.urls import independent_origin as o
+
+    # Two arXiv papers are two origins; one paper's abs and pdf are one.
+    assert o("https://arxiv.org/abs/2602.11988") == o(
+        "https://arxiv.org/pdf/2602.11988v3"
+    )
+    assert o("https://arxiv.org/abs/2602.11988") != o(
+        "https://arxiv.org/abs/2607.27250"
+    )
+    assert o("https://github.com/a/x") == o("https://github.com/A/y")
+    assert o("https://github.com/a/x") != o("https://github.com/b/x")
+    assert o("https://www.example.com/one") == o("https://example.com/two")

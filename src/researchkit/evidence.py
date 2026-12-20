@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from researchkit.urls import canonical_url, host_of
+from researchkit.urls import canonical_url, independent_origin
 
 # Sources whose archived body is a synthesized summary or procedure listing
 # never count as evidence (they are context, not a source's own text).
@@ -244,7 +244,7 @@ def fold_origins(sources: list[EvidenceSource], bodies: dict[int, str]) -> None:
     thousands.
     """
     for s in sources:
-        s.origin = host_of(s.url)
+        s.origin = independent_origin(s.url)
     sigs = {
         n: _shingles(b) for n, b in bodies.items() if len(b.split()) >= _FOLD_MIN_WORDS
     }

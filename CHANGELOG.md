@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The corroboration check counted two papers on arXiv, or two repositories
+  on GitHub, as one origin and flagged the sentence; on shared hosts the
+  paper or the account is the origin now.
 - Citations of source 1000 and up were left in the report as raw `[1048]`:
   anchors are now read up to four digits.
 - A site connector whose batch search failed is no longer asked again once

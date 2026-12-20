@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from researchkit.evidence import Evidence, EvidenceSource
-from researchkit.urls import canonical_url, host_of, origin_key
+from researchkit.urls import canonical_url, independent_origin, origin_key
 
 # Four digits: an archive passed 999 sources on 2026-12-20 and every citation
 # of source 1000 and up stayed in the report as a raw, unlinked "[1048]".
@@ -296,7 +296,7 @@ def check_publication(
                 and "uncorroborated" not in sentence.lower()
             ):
                 # Hosts, folded: a syndicated copy shares its original's origin.
-                origins = {s.origin or host_of(s.url) for s in cited_sources}
+                origins = {s.origin or independent_origin(s.url) for s in cited_sources}
                 if len(origins) < 2:
                     issues.append(
                         Issue(

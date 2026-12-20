@@ -15,6 +15,7 @@ is the safe direction.
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
 
 TRACKING_PARAM_PREFIXES = ("utm_", "fbclid", "gclid", "ref_src", "share_id")
@@ -62,6 +63,38 @@ def origin_key(url: str) -> str:
     host = parts.netloc.removeprefix("www.")
     path = parts.path.rstrip("/") or "/"
     return f"{host}{path}" + (f"?{parts.query}" if parts.query else "")
+
+
+# Hosts where every author, repo or paper lives under one name: the host
+# alone made two arXiv papers "one origin" (2026-12-20, five false hard
+# issues in one report). ponytail: a fixed list; add hosts as they show up.
+_SHARED_HOSTS = frozenset(
+    {
+        "arxiv.org",
+        "github.com",
+        "medium.com",
+        "dev.to",
+        "x.com",
+        "twitter.com",
+        "huggingface.co",
+        "gist.github.com",
+    }
+)
+
+
+def independent_origin(url: str) -> str:
+    """Who published ``url``, as far as the URL says: the host, or on a
+    shared host the account, repo owner or paper (arXiv abs/pdf/v2 fold)."""
+    host = host_of(url)
+    if host not in _SHARED_HOSTS:
+        return host
+    segments = [p for p in urlsplit(url.strip()).path.split("/") if p]
+    if not segments:
+        return host
+    if host == "arxiv.org":
+        paper = re.sub(r"(v\d+)?(\.pdf)?$", "", segments[-1])
+        return f"{host}/{paper}"
+    return f"{host}/{segments[0].lower()}"
 
 
 def host_of(url: str) -> str:
