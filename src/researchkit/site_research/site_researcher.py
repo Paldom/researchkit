@@ -183,6 +183,9 @@ class SiteResearcher:
         except Exception as e:
             logger.warning(f"{site} batch search error: {e}")
             errors.append(f"{site} search error: {str(e)[:100]}")
+            # A batch that crashed is not "no batch hook": asking again once
+            # per keyword repeats the failure (a browser launch each time).
+            batch_items = []
 
         if batch_items is not None:
             all_items.extend(batch_items)

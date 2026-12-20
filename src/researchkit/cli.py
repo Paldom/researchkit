@@ -1562,9 +1562,18 @@ def cmd_republish(args, service: SocialResearchService) -> int:
         if not project:
             print(f"Error: Project not found: {args.name}", file=sys.stderr)
             return 1
-        artifacts = service.republish(
-            project, progress=make_progress_callback(args.verbose)
-        )
+        progress = make_progress_callback(args.verbose)
+        if (project.load_results() or {}).get("decomposed"):
+            subs = service.republish_boosted(project, progress=progress)
+            failed = sum(a.status == "failed" for a in subs)
+            print(
+                f"Republished {project.name}: {len(subs)} sub-runs "
+                f"({failed} failed) and the super-summary",
+                file=sys.stderr,
+            )
+            print(f"wrote: {project.report_path}", file=sys.stderr)
+            return 1 if failed else 0
+        artifacts = service.republish(project, progress=progress)
     except (FileNotFoundError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1

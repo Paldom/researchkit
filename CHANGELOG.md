@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `researchkit republish <boosted run>` rewrites every sub-run, then the
+  super-summary and the run's brain: how a boosted run is finished after its
+  writers hit a subscription limit, without new research.
+
+### Fixed
+
+- A site connector whose batch search failed is no longer asked again once
+  per keyword.
+- The harness presets run web UI deep research on all four sites.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed

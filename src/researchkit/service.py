@@ -927,6 +927,7 @@ class SocialResearchService:
         project: Project,
         *,
         progress: ProgressCallback | None = None,
+        own_brain: bool = True,
     ) -> ResearchArtifacts:
         """Re-run only the publication stage on a finished project.
 
@@ -999,10 +1000,11 @@ class SocialResearchService:
             claims=publication.claims,
         )
         project.save_results(result, publication.report_markdown)
-        if status["status"] != "failed":
+        if own_brain and status["status"] != "failed":
             # The brain's report sections and landscape pages mirror the
             # report just rewritten; rebuilding it is free (no model calls).
             self._build_own_brain(project, progress)
+        bundle.professional_overview_markdown = publication.lead
         return ResearchArtifacts(
             run_id=str(result.get("run_id") or project.name),
             bundle=bundle,
@@ -1015,6 +1017,76 @@ class SocialResearchService:
             providers_markdown=publication.providers_markdown,
             claims=publication.claims,
         )
+
+    def _super_summarize(
+        self,
+        parent: Project,
+        payloads: list[dict[str, str]],
+        effective_models: EffectiveModels,
+        record: dict[str, Any],
+    ) -> str | None:
+        """Write a boosted run's super-summary and result.json. Never raises."""
+        super_md: str | None = None
+        reason: str | None = None
+        try:
+            generator = SuperSummaryGenerator.from_effective_models(effective_models)
+            super_md = generator.generate_super_summary(
+                str(record["overarching_topic"]), parent.config.days, payloads
+            )
+            reason = generator.last_error
+        except Exception as e:
+            reason = str(e)
+            logger.warning(
+                f"Super-summary generation failed: {e}",
+                extra={"stage": "super_summary_error"},
+            )
+        if super_md:
+            parent.save_super_summary(super_md)
+        parent.save_results(
+            {
+                **record,
+                "super_summary": super_md,
+                "super_summary_error": None if super_md else (reason or "unknown"),
+            },
+            super_md or _super_summary_unavailable_report(reason),
+        )
+        return super_md
+
+    def republish_boosted(
+        self,
+        parent: Project,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> list[ResearchArtifacts]:
+        """Republish every sub-run of a boosted run, then its super-summary.
+
+        How a boosted run is finished after its writers failed (a
+        subscription limit reached mid-run, say): same research, no provider
+        calls. Every sub-run is rewritten, then the super-summary and the
+        parent's brain.
+        """
+        record = parent.load_results()
+        if not record or not record.get("decomposed"):
+            raise ValueError(f"{parent.name} is not a boosted run")
+        subs = parent.list_subprojects()
+
+        def one(sub: Project) -> ResearchArtifacts:
+            return self.republish(sub, progress=progress, own_brain=False)
+
+        with ThreadPoolExecutor(max_workers=max(len(subs), 1)) as executor:
+            artifacts = list(executor.map(one, subs))
+        payloads = [
+            self._subreport_payload(sub.config.topic, art)
+            for sub, art in zip(subs, artifacts, strict=True)
+        ]
+        self._super_summarize(
+            parent,
+            payloads,
+            self.get_effective_models(parent.config.preset_name),
+            {k: record[k] for k in record if not k.startswith("super_summary")},
+        )
+        self._build_own_brain(parent, progress)
+        return artifacts
 
     def score(self, project: Project) -> dict[str, Any]:
         """Grade a finished report against the rubric; writes ``rubric.json``.
@@ -1396,31 +1468,16 @@ class SocialResearchService:
             )
             payloads.append(self._subreport_payload(subtopic, art))
 
-        super_md: str | None = None
-        reason: str | None = None
-        try:
-            generator = SuperSummaryGenerator.from_effective_models(effective_models)
-            super_md = generator.generate_super_summary(improved_topic, days, payloads)
-            reason = generator.last_error
-        except Exception as e:
-            reason = str(e)
-            logger.warning(
-                f"Super-summary generation failed: {e}",
-                extra={"stage": "super_summary_error"},
-            )
-
-        if super_md:
-            parent.save_super_summary(super_md)
-        parent.save_results(
+        super_md = self._super_summarize(
+            parent,
+            payloads,
+            effective_models,
             {
                 "decomposed": True,
                 "overarching_topic": improved_topic,
                 "council": council_result.to_dict(),
                 "subprojects": [s.name for s in sub_projects],
-                "super_summary": super_md,
-                "super_summary_error": None if super_md else (reason or "unknown"),
             },
-            super_md or _super_summary_unavailable_report(reason),
         )
         emit(
             {

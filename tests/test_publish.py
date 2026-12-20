@@ -475,3 +475,82 @@ def test_writer_slot_splits_writers_from_ledger() -> None:
     # A duplicated writer leaves the fingerprint as it was without one.
     same = dataclasses.replace(em, writer=em.claude)
     assert same.fingerprint() == dataclasses.replace(em, writer="").fingerprint()
+
+
+def test_republish_boosted_rewrites_subs_and_super_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A boosted run whose writers failed is finished without new research."""
+    import researchkit.service as service_mod
+    from researchkit.project import ProjectConfig, create_project, create_subproject
+    from researchkit.service import ResearchArtifacts, SocialResearchService
+
+    parent = create_project(ProjectConfig(topic="big topic", days=30), tmp_path)
+    sub = create_subproject(parent, ProjectConfig(topic="part one"), 1)
+    parent.save_results(
+        {
+            "decomposed": True,
+            "overarching_topic": "big topic",
+            "council": {"kept": True},
+            "subprojects": [sub.name],
+            "super_summary": None,
+            "super_summary_error": "limit reached",
+        },
+        "unavailable",
+    )
+    svc = SocialResearchService(projects_dir=tmp_path)
+    calls: list[tuple[str, bool]] = []
+
+    def republish(project: Any, *, progress: Any = None, own_brain: bool = True) -> Any:
+        calls.append((project.config.topic, own_brain))
+        bundle = service_mod.InsightBundle(
+            topic=project.config.topic,
+            keywords=[],
+            days=30,
+            providers_queried=[],
+            meta_summary="meta",
+            provider_results=[],
+            individual_summaries={},
+        )
+        bundle.professional_overview_markdown = "the new lead"
+        return ResearchArtifacts(
+            run_id="r", bundle=bundle, report_markdown="", report_json={}
+        )
+
+    seen: list[list[dict[str, str]]] = []
+
+    class Generator:
+        last_error = None
+
+        def generate_super_summary(
+            self, topic: str, days: int, payloads: list[dict[str, str]]
+        ) -> str:
+            seen.append(payloads)
+            return f"# {topic} over {days} days"
+
+    monkeypatch.setattr(svc, "republish", republish)
+    monkeypatch.setattr(
+        service_mod.SuperSummaryGenerator,
+        "from_effective_models",
+        classmethod(lambda cls, em: Generator()),
+    )
+    brains: list[Path] = []
+    monkeypatch.setattr(
+        SocialResearchService,
+        "_build_own_brain",
+        staticmethod(lambda proj, progress: brains.append(proj.path)),
+    )
+
+    svc.republish_boosted(parent)
+
+    assert calls == [("part one", False)]  # subs keep no brain of their own
+    assert seen[0][0]["subtopic"] == "part one"
+    assert seen[0][0]["summary_md"] == "the new lead"
+    saved = json.loads(parent.result_path.read_text())
+    assert saved["super_summary"] == "# big topic over 30 days"
+    assert saved["super_summary_error"] is None and saved["council"] == {"kept": True}
+    assert parent.report_path.read_text().startswith("# big topic")
+    assert brains == [parent.path]
+
+    with pytest.raises(ValueError, match="not a boosted run"):
+        svc.republish_boosted(sub)
