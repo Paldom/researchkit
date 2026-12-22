@@ -176,7 +176,8 @@ def test_on_a_mirror_the_run_is_queued_for_the_writer(
     outcome = brains.ingest_into(brains.resolve_brain("proj"), run)
     assert outcome["queued"] is True and outcome["sources"] == 0
     queued = Path(outcome["queued_at"])
-    assert queued == workspace.root / "inbox" / "laptop" / f"pack-{run.name}"
+    assert queued.parent == workspace.root / "inbox" / "laptop"
+    assert queued.name.startswith(f"pack-{run.name}")  # brainkit 0.8 adds a hash
     assert (queued / "batch.json").is_file()
     assert not (workspace.bundle / "notes" / "topics").exists()
     assert "Queued for the brain's writer" in brains.outcome_line(outcome)
