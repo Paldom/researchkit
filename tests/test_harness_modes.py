@@ -45,6 +45,8 @@ class TestEffortSpec:
             "kimicli",
             "pi:glm-5.4",
             "pi",
+            "copilot:gemini-4-neon@medium",
+            "copilot",
             "codex",
             "claude",
         ):
@@ -59,6 +61,58 @@ class TestEffortSpec:
             "",
         ):
             assert not is_cli_backed_spec(spec), spec
+
+
+class TestCopilot:
+    def _run(
+        self, monkeypatch: pytest.MonkeyPatch, code: int, out: str, err: str
+    ) -> dict[str, Any]:
+        import subprocess
+
+        seen: dict[str, Any] = {}
+
+        def fake_run(cmd: list[str], **kwargs: Any):
+            seen.update(kwargs, cmd=cmd)
+            return subprocess.CompletedProcess(cmd, code, stdout=out, stderr=err)
+
+        monkeypatch.setattr(council_mod, "run_subprocess", fake_run)
+        return seen
+
+    def test_runs_without_tools_or_foreign_credentials(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("GITHUB_TOKEN", "a-rest-token")  # would beat the login
+        monkeypatch.setenv("COPILOT_PROVIDER_BASE_URL", "https://api.example")
+        seen = self._run(monkeypatch, 0, "hi\n", "")
+        out = complete_via_spec("copilot:gemini-4-neon@medium", "s", "u", label="t")
+        assert out == "hi"
+        cmd, env = seen["cmd"], seen["env"]
+        assert cmd[cmd.index("--model") + 1] == "gemini-4-neon"
+        assert cmd[cmd.index("--reasoning-effort") + 1] == "medium"
+        # The bare flag would leave every tool on; the value must stay.
+        assert "--available-tools=none" in cmd
+        assert seen["input"].endswith("s\n\nu")
+        assert "GITHUB_TOKEN" not in env and "COPILOT_PROVIDER_BASE_URL" not in env
+        assert env["COPILOT_HOME"] == seen["cwd"]
+
+    @pytest.mark.parametrize(
+        ("code", "err", "match"),
+        [(1, "Model is not available.", "not available"), (0, "", "no answer")],
+    )
+    def test_failure_is_reported(
+        self, monkeypatch: pytest.MonkeyPatch, code: int, err: str, match: str
+    ) -> None:
+        self._run(monkeypatch, code, "", err)
+        with pytest.raises(RuntimeError, match=match):
+            complete_via_spec("copilot", "s", "u", label="t")
+
+
+def test_flagship_set_stops_at_xhigh() -> None:
+    from researchkit.cli import MAX_EFFORT_HARNESSES
+
+    efforts = {split_effort_spec(s)[1] for s in MAX_EFFORT_HARNESSES}
+    assert efforts <= {None, "medium", "xhigh"}
+    assert all(is_cli_backed_spec(s) for s in MAX_EFFORT_HARNESSES)
 
 
 class TestRouterEffort:

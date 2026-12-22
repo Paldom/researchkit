@@ -26,8 +26,8 @@ from researchkit.project import PROJECTS_DIR, find_project, list_projects
 from researchkit.safe_io import guard_no_nested_run
 from researchkit.service import SocialResearchService
 
-# The cutting-edge flagship of each harness at its top reasoning tier — the
-# `advise-max` set. Kept here so `advise --max`, `advise-session --max` and the
+# The cutting-edge flagship of each harness — the `advise-max` set. Effort stops
+# at xhigh, never max or ultra (owner, 2026-12-22). Kept here so `advise --max`, `advise-session --max` and the
 # advise-max skill cannot drift apart: the skill runs `advise --max`, so this
 # list is the only place to change a flagship. Effort tiers verified live
 # 2026-08-21: grok's ceiling is xhigh (it rejects max); agy bakes effort into
@@ -38,14 +38,16 @@ from researchkit.service import SocialResearchService
 # 2026-12-05: Kimi `k3.1-pro` answered; Gemini 4 Hydrogen still uncalled (quota).
 # 2026-12-15: `codex exec -m gpt-6.3-astra` answered (Codex's newest).
 # 2026-12-22: `claude -p --model claude-opus-5-6 --effort max` answered; Opus 5.6
-# replaces Fable 5.2 as the Claude flagship.
+# replaces Fable 5.2 as the Claude flagship. `copilot --model gemini-4-neon
+# --reasoning-effort medium` answered; `copilot help config` lists its ids.
 # Updating pins: see AGENTS.md.
 MAX_EFFORT_HARNESSES = [
-    "claude:claude-opus-5-6@max",
-    "codex:gpt-6.3-astra@ultra",
+    "claude:claude-opus-5-6@xhigh",
+    "codex:gpt-6.3-astra@xhigh",
     "agy:gemini-4-hydrogen-xhigh",
     "grokcli:grok-4.7@xhigh",
     "kimicli:kimi-code/k3.1-pro",
+    "copilot:gemini-4-neon@medium",
 ]
 
 
@@ -235,7 +237,7 @@ Site Research (optional):
         action="store_true",
         dest="max_effort",
         help=(
-            "Use each harness's flagship at its top reasoning tier "
+            "Use each harness's flagship at xhigh reasoning "
             "(the advise-max set) instead of the preset's members"
         ),
     )
@@ -290,7 +292,7 @@ Site Research (optional):
         action="store_true",
         dest="max_effort",
         help=(
-            "Use each harness's flagship at its top reasoning tier "
+            "Use each harness's flagship at xhigh reasoning "
             "(the advise-max set) instead of the preset's members"
         ),
     )
@@ -1794,7 +1796,7 @@ def cmd_advise_session(args) -> int:
             skipped = [m for m in council.members if not supports_sessions(m)]
             if skipped:
                 print(
-                    f"Skipping non-harness member(s): {', '.join(skipped)}",
+                    f"Skipping member(s) that keep no session: {', '.join(skipped)}",
                     file=sys.stderr,
                 )
             if not members:

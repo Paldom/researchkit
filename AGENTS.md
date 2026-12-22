@@ -100,10 +100,11 @@ Steps:
 
 1. List what each CLI offers today (no model calls, free): `grok models`,
    `agy models`, codex reads `~/.codex/models_cache.json` (slug +
-   `supported_reasoning_levels`), kimi aliases live in its `config.toml`, `pi --list-models zai`.
+   `supported_reasoning_levels`), kimi aliases live in its `config.toml`, `pi --list-models zai`,
+   `copilot help config`.
    Claude Code has no list — ids come from Anthropic's model docs.
 2. Edit the pins above. Effort is `@<tier>`, never part of the id (except
-   agy, which bakes it into the id).
+   agy, which bakes it into the id), and never above `xhigh`.
 3. Sync the prose that names them: `README.md` (harness defaults line) and
    `.claude/skills/{advise,advise-max,council,explore}/SKILL.md`; grep the old
    id to catch the rest.

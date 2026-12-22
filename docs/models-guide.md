@@ -42,16 +42,17 @@ A slot or council member is either a **plain API model id** or a **CLI-backed
 spec** that routes the step through a logged-in coding-agent CLI
 (subscription billing, no API key):
 
-| Spec                | Backend                      | Auth                | Example                                                  |
-| ------------------- | ---------------------------- | ------------------- | -------------------------------------------------------- |
-| plain id            | provider API                 | API key from `.env` | `gpt-6-luna`, `grok-4.6`                                 |
-| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.3-astra`                                    |
-| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)    |
-| `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)             |
-| `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3.1-pro`, `kimicli:kimi-code/k3`     |
-| `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)          |
-| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-6`                |
-| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-6` (opt-in only — slow, expensive) |
+| Spec                | Backend                      | Auth                | Example                                                   |
+| ------------------- | ---------------------------- | ------------------- | --------------------------------------------------------- |
+| plain id            | provider API                 | API key from `.env` | `gpt-6-luna`, `grok-4.6`                                  |
+| `codex[:<model>]`   | Codex CLI (`codex exec`)     | ChatGPT login       | `codex:gpt-6.3-astra`                                     |
+| `agy[:<model>]`     | Antigravity CLI              | Google account      | `agy:gemini-4-hydrogen-high` (`agy models` lists ids)     |
+| `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)              |
+| `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3.1-pro`, `kimicli:kimi-code/k3`      |
+| `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)           |
+| `copilot[:<model>]` | GitHub Copilot CLI           | `copilot login`     | `copilot:gemini-4-neon` (`copilot help config` lists ids) |
+| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-6`                 |
+| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-6` (opt-in only — slow, expensive)  |
 
 Rules:
 
@@ -70,9 +71,13 @@ Rules:
   its settings. `result.json` records the slot as `claude:<model>`.
 - **`@<effort>` suffix** (council members and the boss): per-member
   reasoning effort where the CLI supports it — `codex:gpt-6.3-astra@xhigh`,
-  `claude:claude-opus-5-6@xhigh`, `grokcli:grok-4.7@xhigh`. Antigravity bakes
+  `claude:claude-opus-5-6@xhigh`, `grokcli:grok-4.7@xhigh`,
+  `copilot:gemini-4-neon@medium`. Antigravity bakes
   effort into the model id (`-high`/`-medium`/`-low`); Kimi Code takes it
   from its own config.toml `[thinking]`.
+- **`copilot:` answers, it does not research.** It works as a council member,
+  boss, summarizer, improver or `advise` member, with no tools; no research
+  slot takes it, and `advise-session` skips it.
 - **`pi:` is the GLM Coding Plan.** pi has no web search of its own, so the
   research slot gets z.ai's two MCP tools (search and page reader) and
   nothing else: no shell, no file tool. Each call runs in a throwaway pi

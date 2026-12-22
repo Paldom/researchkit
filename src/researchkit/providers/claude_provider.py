@@ -527,7 +527,7 @@ class ClaudeProvider(BaseProvider):
             user_prompt,
             *self._model_args(),
             "--effort",
-            "max",
+            "xhigh",
             "--allowed-tools",
             "WebSearch,WebFetch",
             "--disallowed-tools",

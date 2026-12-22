@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `copilot[:<model>]` runs a council or `advise` member on the GitHub Copilot
+  CLI, without tools. `advise-max` gains `copilot:gemini-4-neon@medium`.
+
 - `researchkit republish <boosted run>` rewrites every sub-run, then the
   super-summary and the run's brain: how a boosted run is finished after its
   writers hit a subscription limit, without new research.
@@ -22,7 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Every preset, the `advise-max` flagship set, the article figure and the
   built-in fallbacks move to Opus 5.6 (from Opus 5.5 and Fable 5.2) and
-  Sonnet 5.6 (from Sonnet 5.5). Effort tiers are unchanged.
+  Sonnet 5.6 (from Sonnet 5.5).
+- Reasoning effort stops at `xhigh`: `advise-max` ran Opus at `max` and GPT-6.3
+  Astra at `ultra`, and the Claude research slot was fixed at `max`.
 
 ### Fixed
 

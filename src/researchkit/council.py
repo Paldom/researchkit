@@ -11,6 +11,8 @@ Members are model specs and may be CLI-backed:
   - ``grokcli`` / ``grokcli:<model>`` -> Grok CLI (``grok -p``), no web search
   - ``kimicli`` / ``kimicli:<alias>`` -> Kimi Code CLI (``kimi -p``)
   - ``pi`` / ``pi:<model>``         -> pi coding agent (``pi -p``, GLM Coding Plan)
+  - ``copilot`` / ``copilot:<model>`` -> GitHub Copilot CLI, no tools (completions
+    only: there is no research slot for it)
   - ``claude`` / ``claude:<model>``  -> Claude Code CLI (``claude -p``), no web
     tools (bare ``claude-*`` model ids are the legacy spelling of the same route)
   - plain API ids (gpt-*, gemini-*, grok*, sonar*, glm-*, kimi-*) -> the
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -40,6 +43,7 @@ from researchkit.safe_io import (
     carry_context,
     claude_subscription_env,
     run_subprocess,
+    scrubbed_env,
 )
 from researchkit.utils import extract_json_object
 
@@ -239,6 +243,11 @@ def split_effort_spec(spec: str) -> tuple[str, str | None]:
     return spec, None
 
 
+def is_copilot_spec(spec: str | None) -> bool:
+    """True for ``copilot`` / ``copilot:<model>`` (GitHub Copilot CLI)."""
+    return (spec or "").lower().split(":", 1)[0].strip() == "copilot"
+
+
 def is_cli_backed_spec(spec: str | None) -> bool:
     """True when the spec routes to a logged-in CLI harness (no API key)."""
     if not spec:
@@ -257,6 +266,7 @@ def is_cli_backed_spec(spec: str | None) -> bool:
         or is_grokcli_model(base)
         or is_kimicli_model(base)
         or is_pi_model(base)
+        or is_copilot_spec(base)
     )
 
 
@@ -310,10 +320,10 @@ def _complete_via_spec(
 
     ``codex:<m>`` -> Codex CLI, ``agy:<m>`` -> Antigravity CLI,
     ``grokcli:<m>`` -> Grok CLI, ``kimicli:<m>`` -> Kimi Code CLI,
-    ``pi:<m>`` -> pi (GLM Coding Plan),
+    ``pi:<m>`` -> pi (GLM Coding Plan), ``copilot:<m>`` -> Copilot CLI,
     ``claude*`` -> Claude Code CLI, anything else -> the provider API. A
     ``@<effort>`` suffix sets per-call reasoning effort where the backend
-    supports it (codex, grokcli, claude; the Antigravity and Kimi Code CLIs
+    supports it (codex, grokcli, claude, copilot; the Antigravity and Kimi Code CLIs
     have no effort control and ignore it).
     """
     from researchkit.providers.antigravity_provider import (
@@ -375,6 +385,10 @@ def _complete_via_spec(
         pi = PiProvider(model=pi_underlying_model(spec), reasoning_effort=effort)
         text, _ = pi._exec(combined, web_search=False, label=label)
         return text
+    if is_copilot_spec(spec):
+        return _run_copilot_cli(
+            combined, spec.partition(":")[2].strip() or None, effort=effort
+        )
     if spec.lower().startswith("claude"):
         # Canonical harness-pattern spec `claude:<model>` (model passed to
         # `claude --model` verbatim: alias or full id); a bare `claude-*`
@@ -460,6 +474,52 @@ def _run_claude_cli(
         result = output.get("result", proc.stdout.strip())
         return result if isinstance(result, str) else str(result)
     return proc.stdout.strip()
+
+
+def _run_copilot_cli(prompt: str, model: str | None, *, effort: str | None) -> str:
+    """Run one GitHub Copilot CLI completion without tools and return its text.
+
+    ``--available-tools=none`` is an allowlist that matches no tool. The value
+    matters: the bare flag leaves every tool on, shell included (checked
+    2026-12-22 on CLI 1.0.129). The model is told so, or it announces a tool
+    call and stops. ``COPILOT_HOME`` is a throwaway, which keeps the user's MCP
+    servers, hooks and session history out; the login is in the keychain.
+    """
+    from researchkit.providers.base import cli_harness_timeout
+
+    cmd = [
+        "copilot",
+        *(["--model", model] if model else []),
+        *(["--reasoning-effort", effort] if effort else []),
+        "--available-tools=none",
+        "--disable-builtin-mcps",
+        "--no-custom-instructions",
+        "--no-ask-user",
+        "--no-auto-update",
+        "--no-color",
+        "--log-level",
+        "none",
+        "--silent",  # the answer only, no usage stats
+    ]
+    with tempfile.TemporaryDirectory(prefix="researchkit-copilot-") as home:
+        # COPILOT_PROVIDER_* would send the call to another vendor's API bill.
+        env = {
+            k: v
+            for k, v in scrubbed_env().items()
+            if not k.startswith("COPILOT_PROVIDER")
+        }
+        proc = run_subprocess(
+            cmd,
+            input=f"You have no tools. Answer in full, as text.\n\n{prompt}",
+            timeout=cli_harness_timeout(),
+            env={**env, "COPILOT_HOME": home, "COPILOT_PLUGIN_DIR_ONLY": "true"},
+            cwd=home,
+        )
+    text = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not text:
+        detail = (proc.stderr or text or "no answer text").strip()
+        raise RuntimeError(f"copilot CLI exited {proc.returncode}: {detail[-400:]}")
+    return text
 
 
 def _run_api(model: str, system_prompt: str, user_prompt: str) -> str:

@@ -122,6 +122,7 @@ class TestSpecRouting:
         assert _check_spec("gemini", "agy:gemini-3.8-flash-high", probe).status == "ok"
         assert _check_spec("openai", "codex:gpt-5.6-sol@xhigh", probe).status == "ok"
         assert _check_spec("kimi", "kimicli:kimi-code/k3", probe).status == "ok"
+        assert _check_spec("m", "copilot:gemini-4-neon@medium", probe).status == "ok"
         assert _check_spec("claude", "claude:claude-opus-5", probe).status == "ok"
         assert _check_spec("claude", "deep:claude-sonnet-5", probe).status == "ok"
 

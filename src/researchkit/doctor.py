@@ -206,7 +206,7 @@ def _model_env_vars(model: str) -> tuple[str, ...]:
 
 def _check_spec(slot: str, spec: str, probe: _CliProbe) -> CheckResult:
     """Check one model spec (CLI-backed or plain API id)."""
-    from researchkit.council import split_effort_spec
+    from researchkit.council import is_copilot_spec, split_effort_spec
     from researchkit.providers import (
         is_antigravity_model,
         is_codex_model,
@@ -230,6 +230,11 @@ def _check_spec(slot: str, spec: str, probe: _CliProbe) -> CheckResult:
     if is_codex_model(base):
         status, detail = probe.check_binary_only(
             "codex", "installed (auth/model not verifiable pre-spend)"
+        )
+        return CheckResult(slot, spec, status, detail)
+    if is_copilot_spec(base):
+        status, detail = probe.check_binary_only(
+            "copilot", "installed (auth/model not verifiable pre-spend)"
         )
         return CheckResult(slot, spec, status, detail)
     if is_kimicli_model(base):
