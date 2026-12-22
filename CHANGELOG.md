@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from them. A finished pass deletes the file, so a republish of a whole
   report is still a fresh rewrite.
 
+### Changed
+
+- Every preset, the `advise-max` flagship set, the article figure and the
+  built-in fallbacks move to Opus 5.6 (from Opus 5.5 and Fable 5.2) and
+  Sonnet 5.6 (from Sonnet 5.5). Effort tiers are unchanged.
+
 ### Fixed
 
 - The corroboration check counted two papers on arXiv, or two repositories

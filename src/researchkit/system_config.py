@@ -38,7 +38,7 @@ _EMBEDDED_DEFAULT_CONFIG: dict[str, Any] = {
                 "grok": "grok-4.7",
                 "perplexity": "sonar",
                 "tavily": "tavily-search",
-                "claude": "claude:claude-sonnet-5-5",
+                "claude": "claude:claude-sonnet-5-6",
                 "github": "gpt-6-luna",
                 "glm": "glm-5.4",
                 "kimi": "kimi-k3",
@@ -58,12 +58,12 @@ _EMBEDDED_DEFAULT_CONFIG: dict[str, Any] = {
 # with the boss (a strong reasoning model) synthesizing the final result. Members
 # may use CLI-backed model specs ("codex:<m>", "agy:<m>") or plain API model ids.
 DEFAULT_COUNCIL_MEMBERS = [
-    "claude:claude-opus-5-5",
+    "claude:claude-opus-5-6",
     "codex:gpt-6.3-astra",
     # `agy models` lists ids; the thinking level is baked into the id.
     "agy:gemini-4-hydrogen-high",
 ]
-DEFAULT_COUNCIL_BOSS = "claude:claude-opus-5-5"
+DEFAULT_COUNCIL_BOSS = "claude:claude-opus-5-6"
 DEFAULT_BOOST_MAX_SUBPROJECTS = 5
 
 
@@ -416,7 +416,7 @@ class SystemConfigManager:
             grok=models["grok"],
             perplexity=models["perplexity"],
             tavily=models.get("tavily", "tavily-search"),
-            claude=models.get("claude", "claude:claude-sonnet-5-5"),
+            claude=models.get("claude", "claude:claude-sonnet-5-6"),
             github=models.get("github", "gpt-5.5"),
             glm=models.get("glm", "glm-5.4"),
             kimi=models.get("kimi", "kimi-k3"),

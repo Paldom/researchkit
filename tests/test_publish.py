@@ -470,8 +470,8 @@ def test_writer_slot_splits_writers_from_ledger() -> None:
     from researchkit.system_config import SystemConfigManager
 
     em = SystemConfigManager().resolve_effective_models("harness-optimal")
-    assert _writers(em)[0] == "claude-fable-5-2"
-    assert _claude_slot(em)[0] == "claude-sonnet-5-5"
+    assert _writers(em)[0] == "claude-opus-5-6"
+    assert _claude_slot(em)[0] == "claude-sonnet-5-6"
     # A duplicated writer leaves the fingerprint as it was without one.
     same = dataclasses.replace(em, writer=em.claude)
     assert same.fingerprint() == dataclasses.replace(em, writer="").fingerprint()

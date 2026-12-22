@@ -457,7 +457,7 @@ class TestHarnessPreset:
             mgr.resolve_effective_models("harness"),
             improver="gpt-6-luna",
             glm="glm-5.3",
-            claude="deep:claude-opus-5-5",  # /deep-research is still a harness
+            claude="deep:claude-opus-5-6",  # /deep-research is still a harness
         )
         assert em.api_billed_llm_slots(["claude"]) == ["improver=gpt-6-luna"]
         with pytest.raises(ValueError, match=r"glm=glm-5\.3, improver=gpt-6-luna"):
@@ -472,7 +472,7 @@ class TestHarnessPreset:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         assert em.council_members == [
-            "claude:claude-fable-5-2@medium",
+            "claude:claude-opus-5-6@medium",
             "codex:gpt-6.3-astra@medium",
             "agy:gemini-4-hydrogen-medium",
             "grokcli:grok-4.7",
@@ -520,7 +520,7 @@ class TestClaudeSpecHelpers:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         gen = ClaudeFinalSummaryGenerator.from_effective_models(em)
-        assert gen.model == "claude-fable-5-2"
+        assert gen.model == "claude-opus-5-6"
 
 
 class TestSuperSummaryEffortStripping:
@@ -532,7 +532,7 @@ class TestSuperSummaryEffortStripping:
 
         em = SystemConfigManager().resolve_effective_models("harness")
         gen = SuperSummaryGenerator.from_effective_models(em)
-        assert gen.model == "claude-fable-5-2"
+        assert gen.model == "claude-opus-5-6"
 
 
 class TestCliOnlyCouncilFallback:

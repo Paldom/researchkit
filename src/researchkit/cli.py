@@ -32,15 +32,16 @@ from researchkit.service import SocialResearchService
 # list is the only place to change a flagship. Effort tiers verified live
 # 2026-08-21: grok's ceiling is xhigh (it rejects max); agy bakes effort into
 # the model id; Kimi Code takes it from its own config.toml. Verified live
-# 2026-11-29: `claude -p --model claude-fable-5-2 --effort max` and
-# `codex exec -m gpt-6.2-astra` both answered. Gemini 4 Hydrogen is listed by
+# 2026-11-29: `codex exec -m gpt-6.2-astra` answered. Gemini 4 Hydrogen is listed by
 # `agy models` (xhigh is its top tier) but was not callable that day (quota);
 # grok-4.7 is still `grok models`' default.
 # 2026-12-05: Kimi `k3.1-pro` answered; Gemini 4 Hydrogen still uncalled (quota).
 # 2026-12-15: `codex exec -m gpt-6.3-astra` answered (Codex's newest).
+# 2026-12-22: `claude -p --model claude-opus-5-6 --effort max` answered; Opus 5.6
+# replaces Fable 5.2 as the Claude flagship.
 # Updating pins: see AGENTS.md.
 MAX_EFFORT_HARNESSES = [
-    "claude:claude-fable-5-2@max",
+    "claude:claude-opus-5-6@max",
     "codex:gpt-6.3-astra@ultra",
     "agy:gemini-4-hydrogen-xhigh",
     "grokcli:grok-4.7@xhigh",
@@ -220,7 +221,7 @@ Site Research (optional):
         nargs="+",
         default=None,
         help=(
-            "Member specs override, e.g. claude:claude-opus-5-5@xhigh codex:gpt-6.3-astra "
+            "Member specs override, e.g. claude:claude-opus-5-6@xhigh codex:gpt-6.3-astra "
             "(default: the harness preset's council members)"
         ),
     )

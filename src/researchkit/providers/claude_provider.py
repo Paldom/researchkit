@@ -67,7 +67,7 @@ def is_claude_cli_spec(model: str | None) -> bool:
 def claude_cli_underlying_model(model: str | None) -> str | None:
     """Extract the underlying model from a ``claude`` spec.
 
-    ``"claude:claude-opus-5-5"`` -> ``"claude-opus-5-5"``; ``"claude:opus"``
+    ``"claude:claude-opus-5-6"`` -> ``"claude-opus-5-6"``; ``"claude:opus"``
     -> ``"opus"`` (the CLI resolves aliases); ``"claude"`` -> ``None``
     (Claude CLI default model).
     """
@@ -82,7 +82,7 @@ def claude_cli_underlying_model(model: str | None) -> str | None:
 def deep_research_underlying_model(model: str | None) -> str | None:
     """Extract the underlying model from a ``deep`` spec.
 
-    ``"deep:claude-opus-5-5"`` -> ``"claude-opus-5-5"``;
+    ``"deep:claude-opus-5-6"`` -> ``"claude-opus-5-6"``;
     ``"deep"`` -> ``None`` (Claude Code CLI default model).
     """
     if not model:
@@ -362,7 +362,7 @@ class ClaudeProvider(BaseProvider):
     Claude Code provider using non-interactive CLI subprocess.
 
     Two modes, selected by the model spec:
-    - Plain model id (e.g. ``claude-opus-5-5``): spawns `claude -p "..."` with
+    - Plain model id (e.g. ``claude-opus-5-6``): spawns `claude -p "..."` with
       WebSearch + WebFetch tools for two agentic queries (social + web).
     - ``deep`` / ``deep:<model>``: runs one combined query through Claude
       Code's built-in /deep-research skill — a dynamic workflow that fans out
@@ -380,7 +380,7 @@ class ClaudeProvider(BaseProvider):
         return "claude"
 
     provider_name = "claude"
-    model_name = "claude-sonnet-5-5"
+    model_name = "claude-sonnet-5-6"
 
     def __init__(
         self,

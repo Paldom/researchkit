@@ -25,8 +25,8 @@ on this machine's harness runs (about 120 samples per slot):
 | keyless (hackernews, skillsh, …)                                                    | seconds | seconds | yes                                   |
 
 Two levers do the work: the `harness-fast` preset in `models.yaml` (no Codex
-research, `claude-sonnet-5-5` for the report writers, a council without Codex,
-effort `high`) and `RESEARCHKIT_CLI_TIMEOUT=900`, which turns a straggler into
+research, `claude-sonnet-5-6` for the report writers, a council without Codex,
+effort `medium`) and `RESEARCHKIT_CLI_TIMEOUT=900`, which turns a straggler into
 a dropped provider instead of an hour-long wait.
 
 ## When to use / when NOT to use
@@ -74,7 +74,7 @@ keeps Codex and Opus and takes 30-90 minutes), quick opinions (`/advise`,
 
 - Codex's research report — the deepest single read, and the slowest.
 - Opus as a researcher and as the writer of the summaries (the boss that
-  writes the super-summary stays on `claude-opus-5-5@medium`).
+  writes the super-summary stays on `claude-opus-5-6@medium`).
 - Nothing else: site research is off in both skills (Exa is a search API
   that keeps runs from being zero-key, and a web UI connector was the
   86-minute outlier in the last full explore). `harness-fast` is

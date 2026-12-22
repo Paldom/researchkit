@@ -18,8 +18,8 @@ presets:
       openai: gpt-6-luna # provider slots — one per provider
       gemini: agy:gemini-4-hydrogen-high
       grok: grokcli:grok-4.7
-      claude: claude:claude-sonnet-5-5 # research slot + entity ledger + verify
-      writer: claude:claude-sonnet-5-5 # report body, lead, article, /deslop, rubric; omitted = claude
+      claude: claude:claude-sonnet-5-6 # research slot + entity ledger + verify
+      writer: claude:claude-sonnet-5-6 # report body, lead, article, /deslop, rubric; omitted = claude
       kimi: kimicli:kimi-code/k3.1-pro
       summarizer: gemini-3.8-flash # cross-provider meta-summary
       site_summarizer: gemini-3.5-flash-lite
@@ -29,8 +29,8 @@ presets:
     tavily_search_depth: fast # basic | advanced | fast | ultra-fast
     claude_max_budget: 5.0 # USD cap per Claude CLI call
     council: # boost/advise/council members
-      members: [claude:claude-opus-5-5@xhigh, codex:gpt-6.3-astra]
-      boss: claude:claude-opus-5-5
+      members: [claude:claude-opus-5-6@xhigh, codex:gpt-6.3-astra]
+      boss: claude:claude-opus-5-6
     boost:
       enabled: false # `--boost`/`explore` force it per run
       max_subprojects: 5
@@ -50,8 +50,8 @@ spec** that routes the step through a logged-in coding-agent CLI
 | `grokcli[:<model>]` | Grok CLI (`grok -p`)         | `grok login`        | `grokcli:grok-4.7` (`grok models` lists ids)             |
 | `kimicli[:<alias>]` | Kimi Code CLI (`kimi -p`)    | `kimi login`        | `kimicli:kimi-code/k3.1-pro`, `kimicli:kimi-code/k3`     |
 | `pi[:<model>]`      | pi coding agent (`pi -p`)    | `pi auth login zai` | `pi:glm-5.4` (`pi --list-models zai` lists ids)          |
-| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-5`                |
-| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-5` (opt-in only — slow, expensive) |
+| `claude[:<model>]`  | Claude Code CLI              | Claude subscription | `claude:opus`, `claude:claude-sonnet-5-6`                |
+| `deep[:<model>]`    | Claude Code `/deep-research` | Claude subscription | `deep:claude-sonnet-5-6` (opt-in only — slow, expensive) |
 
 Rules:
 
@@ -70,7 +70,7 @@ Rules:
   its settings. `result.json` records the slot as `claude:<model>`.
 - **`@<effort>` suffix** (council members and the boss): per-member
   reasoning effort where the CLI supports it — `codex:gpt-6.3-astra@xhigh`,
-  `claude:claude-opus-5-5@xhigh`, `grokcli:grok-4.7@xhigh`. Antigravity bakes
+  `claude:claude-opus-5-6@xhigh`, `grokcli:grok-4.7@xhigh`. Antigravity bakes
   effort into the model id (`-high`/`-medium`/`-low`); Kimi Code takes it
   from its own config.toml `[thinking]`.
 - **`pi:` is the GLM Coding Plan.** pi has no web search of its own, so the
@@ -137,7 +137,7 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   "Harness only" mode.
 - `harness-optimal` — `harness_only`, every harness and angle, cost-tuned:
   the Claude research slot and the entity ledger (repeated per boost
-  sub-run) run Sonnet 5.5, while the steps with a handful of calls (writers,
+  sub-run) run Sonnet 5.6, while the steps with a handful of calls (writers,
   council, boss and boost super-summary, summarizer, improver) run the
   flagships. Effort never below medium.
 - `harness-fast` — `harness` minus the time outliers, for the `explore-fast`
@@ -145,7 +145,7 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   member: measured here, the Codex research slot takes 16–55 min per run and
   Opus 11–42 (two sequential queries), while `agy` / `grokcli` / `kimicli`
   finish in 1–6. Also `harness_only`. The preset keeps the same CLIs but
-  writes the summaries on `claude-sonnet-5-5`, seats a council without
+  writes the summaries on `claude-sonnet-5-6`, seats a council without
   Codex, and runs at effort `medium`;
   the skill adds `--providers gemini grok kimi <keyless…>` (no `openai` /
   `claude` research slots) and `RESEARCHKIT_CLI_TIMEOUT=900` so a straggler

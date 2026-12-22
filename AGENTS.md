@@ -56,7 +56,7 @@ Every live run spends. Test with the smallest thing that proves the change:
   on a 546-page archive).
 - **Then the article is finished with `/deslop` and a figure**: `/deslop` is
   one Claude Code session (after `npx skills update` checks the noslop skills
-  for new versions); the figure is two `claude-fable-5-2` sessions at `xhigh`
+  for new versions); the figure is two `claude-opus-5-6` sessions at `medium`
   effort (an HTML draft, then a review of its render), screenshotted to PNG by
   headless Chrome. `RESEARCHKIT_ARTICLE_FINISH=0` turns the pass off for a
   smoke test.

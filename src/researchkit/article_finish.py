@@ -52,7 +52,7 @@ logger = logging.getLogger(__name__)
 # The deslop skill family: the entry point and the siblings it calls.
 SKILLS = ("deslop", "deslop-verify", "slop-lint")
 # The figure designer: Claude's top model at its medium effort.
-ILLUSTRATION_MODEL = "claude-fable-5-2"
+ILLUSTRATION_MODEL = "claude-opus-5-6"
 ILLUSTRATION_EFFORT = "medium"
 FIGURE_SIZE = (1600, 900)  # CSS px; rendered at 2x
 # Per figure call (draft, then review). Drafts took about 5 minutes; one ran
