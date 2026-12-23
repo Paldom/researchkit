@@ -143,19 +143,24 @@ class Publication:
         }
 
 
-def _claude_slot(em: EffectiveModels | None) -> tuple[str, float]:
-    """Model and budget of the preset's ``claude`` slot: the bulk calls
-    (entity ledger, verify batches) that scale with the archive."""
+def _claude_slot(em: EffectiveModels | None, slot: str = "") -> tuple[str, float]:
+    """Model and budget of a Claude slot spec; "" = the ``claude`` slot."""
+    if em is not None and slot:
+        em = dataclasses.replace(em, claude=slot)
     base = ArticleGenerator.from_effective_models(em)
     return base.model, base.max_budget
+
+
+def _bulk(em: EffectiveModels | None) -> tuple[str, float]:
+    """Model and budget of the calls that scale with the archive (entity
+    ledger, verify batches): the ``ledger`` slot, else the ``claude`` slot."""
+    return _claude_slot(em, em.ledger if em is not None else "")
 
 
 def _writers(em: EffectiveModels | None) -> tuple[str, float]:
     """Model and budget of the preset's writers: the ``writer`` slot, else
     the ``claude`` slot."""
-    if em is not None and em.writer:
-        em = dataclasses.replace(em, claude=em.writer)
-    return _claude_slot(em)
+    return _claude_slot(em, em.writer if em is not None else "")
 
 
 def _sources_md(sources: list[EvidenceSource]) -> str:
@@ -412,7 +417,7 @@ def publish(
         narrative_names = named_in(body, entities)
     else:
         # The ledger reads only the archive, so it runs beside the body writer.
-        ledger_model, ledger_budget = _claude_slot(effective_models)
+        ledger_model, ledger_budget = _bulk(effective_models)
         ledger_pool = ThreadPoolExecutor(max_workers=1)
         ledger_job = ledger_pool.submit(
             contextvars.copy_context().run,

@@ -225,7 +225,7 @@ pi (GLM Coding Plan)? researchkit runs entirely on those subscriptions.
 | `advise "question"`                     | Every harness answers, side by side                             | ~1–5 min   |
 | `council "question"`                    | Lensed answers, then one synthesis with convergence and dissent | ~2–10 min  |
 | `explore "topic"`                       | Boosted research on six CLI providers plus keyless sources      | ~15–30 min |
-| `explore "topic" --preset harness-fast` | Time-boxed: no Codex                                            | ~15–25 min |
+| `explore "topic" --preset harness-fast` | Codex in fast mode, Sonnet writes, smaller council              | ~20–30 min |
 
 No LLM API is billed: the `harness` presets refuse a run that would bill one,
 and Claude never has an API route. Defaults are in the `harness` preset of

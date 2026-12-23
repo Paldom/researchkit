@@ -841,9 +841,34 @@ class TestPresetRunDefaults:
 
         svc = SocialResearchService()
         providers, site = svc.resolve_run_defaults("harness-fast", None, None)
-        assert "openai" not in providers and "claude" not in providers
-        assert {"gemini", "grok", "kimi"} <= set(providers)
+        assert {"openai", "claude", "gemini", "grok", "kimi"} <= set(providers)
+        assert not {"perplexity", "tavily", "brave", "exa"} & set(providers)
         assert site is False
+
+    def test_harness_fast_researches_on_flagships_and_keeps_bulk_on_sonnet(
+        self,
+    ) -> None:
+        from researchkit.publish import _bulk, _writers
+        from researchkit.system_config import SystemConfigManager
+
+        em = SystemConfigManager().resolve_effective_models("harness-fast")
+        assert em.openai == "codex:gpt-6.3-astra:fast"
+        assert em.claude == "claude:claude-opus-5-6"
+        assert _bulk(em)[0] == _writers(em)[0] == "claude-sonnet-5-6"
+        assert not em.plugin_models  # `ledger` is a built-in slot
+
+    def test_bulk_calls_default_to_the_claude_slot(self) -> None:
+        from dataclasses import replace
+
+        from researchkit.publish import _bulk
+        from researchkit.system_config import SystemConfigManager
+
+        em = SystemConfigManager().resolve_effective_models("harness-optimal")
+        assert _bulk(em)[0] == em.claude.removeprefix("claude:")
+        # Spelling out the default keeps the fingerprint; changing it does not.
+        assert replace(em, ledger=em.claude).fingerprint() == em.fingerprint()
+        other = replace(em, ledger="claude:claude-haiku-5-5")
+        assert other.fingerprint() != em.fingerprint()
 
     def test_caller_wins_over_preset(self) -> None:
         from researchkit.service import SocialResearchService
@@ -876,7 +901,22 @@ def test_cli_providers_default_defers_to_the_preset() -> None:
     providers, _ = SocialResearchService().resolve_run_defaults(
         "harness-fast", args.providers, None
     )
-    assert "openai" not in providers and "perplexity" not in providers
+    assert "kimi" in providers and "perplexity" not in providers
+
+
+def test_codex_fast_mode_is_a_tier_not_part_of_the_model_id() -> None:
+    from researchkit.providers.codex_provider import CodexProvider, codex_model_args
+
+    fast = ["-m", "gpt-6.3-astra", "-c", "service_tier=fast"]
+    effort = ["-c", "model_reasoning_effort=medium"]
+    assert codex_model_args("gpt-6.3-astra:fast", "medium") == [*fast, *effort]
+    assert codex_model_args("gpt-6.3-astra", None) == ["-m", "gpt-6.3-astra"]
+    assert codex_model_args(None, None) == []
+    provider = CodexProvider(model="gpt-6.3-astra:fast", reasoning_effort="medium")
+    cmd = provider._build_cmd(web_search=True)
+    assert cmd[-7:] == [*fast, *effort, "-"]
+    # What a run reports says it ran fast.
+    assert provider._model_label == "codex:gpt-6.3-astra:fast"
 
 
 def test_github_search_uses_short_queries_and_is_issue(monkeypatch) -> None:

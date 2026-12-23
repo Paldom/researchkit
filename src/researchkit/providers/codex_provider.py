@@ -95,6 +95,21 @@ def codex_underlying_model(model: str | None) -> str | None:
     return None
 
 
+def codex_model_args(model: str | None, effort: str | None) -> list[str]:
+    """``codex exec`` flags for an underlying model and reasoning effort.
+
+    ``<model>:fast`` runs the model in Codex's fast mode: quicker answers for
+    more of the plan's usage. Codex ignores the tier on a model without one.
+    """
+    base = (model or "").removesuffix(":fast")
+    args = ["-m", base] if base else []
+    if base != (model or ""):
+        args += ["-c", "service_tier=fast"]
+    if effort:
+        args += ["-c", f"model_reasoning_effort={effort}"]
+    return args
+
+
 def _clean_url(url: str) -> str:
     """Strip trailing punctuation that regex/markdown commonly leaves attached."""
     return url.rstrip(".,;:)]}>\"'")
@@ -175,10 +190,7 @@ class CodexProvider(BaseProvider):
             cmd += ["-c", "tools.web_search=true"]
             if self._deep:  # fresh pages, not the search cache
                 cmd += ["-c", 'web_search="live"']
-        if self.model_name:
-            cmd += ["-m", self.model_name]
-        if self.reasoning_effort:
-            cmd += ["-c", f"model_reasoning_effort={self.reasoning_effort}"]
+        cmd += codex_model_args(self.model_name, self.reasoning_effort)
         cmd += ["-"]  # read prompt from stdin
         return cmd
 

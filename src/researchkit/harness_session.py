@@ -179,6 +179,8 @@ def _run_claude(
 def _run_codex(
     spec: str, system_prompt: str, prompt: str, session_id: str | None, cwd: str
 ) -> tuple[str, str | None]:
+    from researchkit.providers.codex_provider import codex_model_args
+
     model = _underlying(spec)
     _, effort = split_effort_spec(spec)
     # No --ephemeral here: it is exactly the flag that stops codex persisting
@@ -197,9 +199,7 @@ def _run_codex(
         ]
     else:
         cmd = ["codex", "exec", "--json", "--skip-git-repo-check", "-s", "read-only"]
-        cmd += ["-m", model] if model else []
-        if effort:
-            cmd += ["-c", f"model_reasoning_effort={effort}"]
+        cmd += codex_model_args(model, effort)
         cmd += ["-"]
     full = prompt if session_id else f"{system_prompt}\n\n{prompt}"
     proc = _spawn(cmd, cwd=cwd, input_text=full, keep=frozenset({"OPENAI_API_KEY"}))

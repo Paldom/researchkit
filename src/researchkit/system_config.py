@@ -129,9 +129,11 @@ class EffectiveModels:
     plugin_models: dict[str, str] = field(default_factory=dict)
     plugin_options: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Claude Code writers (report body, lead, article, /deslop, rubric);
-    # "" = the claude slot. The entity ledger and verify stay on the claude
-    # slot: their call count grows with the archive.
+    # "" = the claude slot.
     writer: str = ""
+    # The calls whose count grows with the archive (entity ledger, verify);
+    # "" = the claude slot. Set it to research on a flagship without them.
+    ledger: str = ""
     # Subscription-only preset: every LLM step must run on a logged-in CLI
     # harness. Search APIs (perplexity, tavily, brave, exa, ...) stay allowed.
     harness_only: bool = False
@@ -206,6 +208,11 @@ class EffectiveModels:
                     if self.writer and self.writer != self.claude
                     else {}
                 ),
+                **(
+                    {"ledger": self.ledger}
+                    if self.ledger and self.ledger != self.claude
+                    else {}
+                ),
                 # only when non-empty: plugin-free fingerprints never change
                 **({"plugin_models": self.plugin_models} if self.plugin_models else {}),
                 **(
@@ -242,6 +249,7 @@ class EffectiveModels:
             "boost_enabled": self.boost_enabled,
             "boost_max_subprojects": self.boost_max_subprojects,
             **({"writer": self.writer} if self.writer else {}),
+            **({"ledger": self.ledger} if self.ledger else {}),
             **({"plugin_models": self.plugin_models} if self.plugin_models else {}),
             **({"plugin_options": self.plugin_options} if self.plugin_options else {}),
             **({"harness_only": True} if self.harness_only else {}),
@@ -401,6 +409,7 @@ class SystemConfigManager:
             "site_summarizer",
             "improver",
             "writer",
+            "ledger",
         }
         plugin_models = {
             str(k): str(v) for k, v in models.items() if k not in builtin_slots
@@ -424,6 +433,7 @@ class SystemConfigManager:
             site_summarizer=models.get("site_summarizer", "gemini-3.5-flash-lite"),
             improver=models.get("improver", "gpt-5.5"),
             writer=models.get("writer", ""),
+            ledger=models.get("ledger", ""),
             reasoning_effort=preset.get("reasoning_effort", "medium"),
             perplexity_search_type=preset.get("perplexity_search_type", "pro"),
             tavily_search_depth=preset.get("tavily_search_depth", "advanced"),

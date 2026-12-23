@@ -75,6 +75,16 @@ Rules:
   `copilot:gemini-4-neon@medium`. Antigravity bakes
   effort into the model id (`-high`/`-medium`/`-low`); Kimi Code takes it
   from its own config.toml `[thinking]`.
+- **`codex:<model>:fast`** runs that model in Codex's fast mode (service tier
+  `fast`): quicker answers for more of the ChatGPT plan's usage. It works
+  wherever a `codex:` spec does, before any `@<effort>`
+  (`codex:gpt-6.3-astra:fast@medium`), and shows in `result.json`. Claude Code
+  has no equivalent here: Opus 5.6 has no fast mode on a subscription, and on
+  older models it bills usage credits instead of the plan.
+- **`ledger`** (optional) is the model for the Claude calls whose number grows
+  with the archive: the entity ledger and `verify`. Omitted, they run on the
+  `claude` slot. `harness-fast` sets it so Opus can research while those calls
+  stay on Sonnet.
 - **`copilot:` answers, it does not research.** It works as a council member,
   boss, summarizer, improver or `advise` member, with no tools; no research
   slot takes it, and `advise-session` skips it.
@@ -145,16 +155,13 @@ subscription-only run. The CLI's `explore`, the MCP explore tool and the web UI'
   sub-run) run Sonnet 5.6, while the steps with a handful of calls (writers,
   council, boss and boost super-summary, summarizer, improver) run the
   flagships. Effort never below medium.
-- `harness-fast` — `harness` minus the time outliers, for the `explore-fast`
-  skill. Providers run concurrently, so a run is as slow as its slowest
-  member: measured here, the Codex research slot takes 16–55 min per run and
-  Opus 11–42 (two sequential queries), while `agy` / `grokcli` / `kimicli`
-  finish in 1–6. Also `harness_only`. The preset keeps the same CLIs but
-  writes the summaries on `claude-sonnet-5-6`, seats a council without
-  Codex, and runs at effort `medium`;
-  the skill adds `--providers gemini grok kimi <keyless…>` (no `openai` /
-  `claude` research slots) and `RESEARCHKIT_CLI_TIMEOUT=900` so a straggler
-  is dropped instead of waited for.
+- `harness-fast` — `harness` on a clock, for the `explore-fast` skill. Also
+  `harness_only`. Providers run concurrently, so a run is as slow as its
+  slowest member: Codex researches in fast mode (`:fast`) and Opus 5.6 at
+  normal speed, beside `agy` / `grokcli` / `kimicli`. The reports and the
+  entity ledger are written on `claude-sonnet-5-6`, the council has no Codex,
+  and effort is `medium`. The skill adds `RESEARCHKIT_CLI_TIMEOUT=900`, so a
+  straggler is stopped instead of waited for.
 - `hybrid` — CLI subscriptions for reasoning (codex/grokcli/claude slots,
   summarizer, improver) + API endpoints for breadth (gemini, perplexity,
   tavily, exa, site research). Select per run: `--preset hybrid` (works on

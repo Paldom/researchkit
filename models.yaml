@@ -9,6 +9,7 @@
 # CLI-backed slots (advanced, all opt-in):
 # - `openai: codex` or `codex:<model>` routes the OpenAI step through the
 #   Codex CLI (`codex exec`, ChatGPT-subscription billing).
+#   `codex:<model>:fast` runs it in Codex's fast mode.
 # - `gemini: agy` or `agy:<model>` routes the Gemini step through the
 #   Antigravity CLI with Google Search grounding.
 # - `grok: grokcli` or `grokcli:<model>` routes the Grok step through the
@@ -203,26 +204,35 @@ presets:
         supervisor: claude:claude-opus-5-6 # Claude Code agent that checks the start and finish of each deep research
 
   harness-fast:
-    # `harness` minus the time outliers. Providers run concurrently, so a run is
-    # as slow as its slowest member: measured on this machine's harness runs the
-    # Codex research slot takes 30-55 min per call and Opus at max effort 11-17,
-    # while Antigravity, Grok CLI and Kimi finish in 1-4 min. The explore-fast
-    # skill pairs this preset with a provider list that skips the openai and
-    # claude research slots and a RESEARCHKIT_CLI_TIMEOUT cap on stragglers.
-    description: Subscription-only, time-boxed — the harness preset without the slow outliers (no Codex research, Sonnet writes the summaries, council without Codex)
+    # `harness` on a clock. Providers run concurrently, so a run is as slow as
+    # its slowest member: Codex researches in fast mode (`:fast`, more of the
+    # plan's usage), and the explore-fast skill caps every CLI call with
+    # RESEARCHKIT_CLI_TIMEOUT; Codex, Claude and Kimi cut off there keep what they found.
+    description: Subscription-only, time-boxed — Codex in fast mode and Opus research beside Antigravity, Grok and Kimi; Sonnet writes, council without Codex
     harness_only: true
-    # The explore-fast set: no Codex/Claude research slots (the time outliers).
     providers:
-      [gemini, grok, kimi, hackernews, skillsh, arxiv, stackexchange, openalex]
+      [
+        openai,
+        claude,
+        gemini,
+        grok,
+        kimi,
+        hackernews,
+        skillsh,
+        arxiv,
+        stackexchange,
+        openalex,
+      ]
     site_research: false
     models:
-      openai: codex:gpt-6.3-astra # kept for parity; explore-fast does not run this slot
+      openai: codex:gpt-6.3-astra:fast # `:fast` = Codex fast mode
       gemini: agy:gemini-4-hydrogen-medium # `agy models` stopped listing gemini-3.8-flash-high (2026-12-05); medium for speed, not yet timed
       grok: grokcli:grok-4.7
       perplexity: sonar # unused
       tavily: tavily-search # unused
-      claude: claude:claude-sonnet-5-6 # entity ledger (the research slot is not in this preset's set)
-      writer: claude:claude-sonnet-5-6 # report body, lead, article, /deslop (entity ledger stays on claude)
+      claude: claude:claude-opus-5-6 # research only (no fast mode for Opus 5.6 on a subscription)
+      writer: claude:claude-sonnet-5-6 # report body, lead, article, /deslop
+      ledger: claude:claude-sonnet-5-6 # entity ledger, verify: many calls, so not on Opus
       github: codex:gpt-6.3-astra # GitHub REST search + analysis on Codex
       glm: pi:glm-5.4 # pi coding agent, GLM Coding Plan; not in this preset's provider set
       kimi: kimicli:kimi-code/k3

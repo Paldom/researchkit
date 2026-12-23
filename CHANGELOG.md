@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   super-summary and the run's brain: how a boosted run is finished after its
   writers hit a subscription limit, without new research.
 
+- `codex:<model>:fast` runs a Codex step in fast mode, in any slot.
+
+- `ledger` model slot: the entity ledger and `verify`, whose call count grows
+  with the archive, can run on another model than the Claude research slot.
+  Omitted, it falls back to `claude`.
+
 - A publication pass that dies at the lead or the article keeps its report
   body and entity ledger (`publish_state.json`); the next `republish` resumes
   from them. A finished pass deletes the file, so a republish of a whole
@@ -26,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every preset, the `advise-max` flagship set, the article figure and the
   built-in fallbacks move to Opus 5.6 (from Opus 5.5 and Fable 5.2) and
   Sonnet 5.6 (from Sonnet 5.5).
+- `harness-fast` and the `explore-fast` skill research with Codex
+  (`gpt-6.3-astra` in fast mode) and Opus 5.6 too; both were left out as the
+  slowest members. The entity ledger stays on Sonnet 5.6.
 - Reasoning effort stops at `xhigh`: `advise-max` ran Opus at `max` and GPT-6.3
   Astra at `ultra`, and the Claude research slot was fixed at `max`.
 
