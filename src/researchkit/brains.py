@@ -6,6 +6,10 @@ in advance (``researchkit brain create``), point any number of runs at it
 earlier runs later (``researchkit brain add``), and let a new run start from
 what the brain already knows (:func:`prior_knowledge`).
 
+A named brain is a brainkit workspace where brainkit keeps them: the bundle
+is ``~/brains/<name>/brain``, and the name is in brainkit's registry
+(``~/.config/brainkit/workspaces.toml``).
+
 brainkit already does the hard part: ingest is idempotent, a source cited by
 several runs gets one note with a ``corroboration`` count, and a single-writer
 OS lock guards the tree. Its lock raises instead of waiting, and is
@@ -46,13 +50,27 @@ def _brainkit() -> Any:
 
 
 def brains_root() -> Path:
-    """Where named brains live: ``$RESEARCHKIT_BRAINS_DIR`` or ``~/.researchkit/brains``."""
+    """Where new named brains go: ``$RESEARCHKIT_BRAINS_DIR`` or ``~/brains``,
+    brainkit's own default."""
     override = os.environ.get(BRAINS_DIR_ENV)
-    return (
-        Path(override).expanduser()
-        if override
+    return Path(override).expanduser() if override else Path.home() / "brains"
+
+
+def _bare_brains() -> dict[str, Path]:
+    """Named brains from before they were workspaces: plain bundles, by name.
+
+    They keep working where they are. To move one: ``mkdir ~/brains/NAME``,
+    move the bundle to ``~/brains/NAME/brain``, then ``brainkit setup NAME``
+    (it adopts a ``brain/`` untouched).
+    """
+    root = (
+        brains_root()
+        if os.environ.get(BRAINS_DIR_ENV)
         else Path.home() / ".researchkit" / "brains"
     )
+    if not root.is_dir():
+        return {}
+    return {p.name: p for p in sorted(root.iterdir()) if (p / "index.md").is_file()}
 
 
 def _workspaces() -> Any:
@@ -82,9 +100,10 @@ def resolve_brain(ref: str) -> Path:
 
     A path may be a bundle (``./brain``) or a brainkit workspace root (a
     folder holding ``brainkit.toml``), which resolves to the bundle inside it.
-    A name is looked up in brainkit's workspace registry first and then among
-    researchkit's own named brains; a name that exists in both is refused,
-    because guessing would send a run into the wrong brain.
+    A name is looked up in brainkit's workspace registry and among the plain
+    bundles researchkit used to make; one that is in both is refused, because
+    guessing would send a run into the wrong brain. A new name is where its
+    workspace will be made (:func:`create_brain`, or the first ingest).
     """
     ref = ref.strip()
     if not ref:
@@ -97,23 +116,39 @@ def resolve_brain(ref: str) -> Path:
             f"invalid brain name {ref!r}: lowercase letters, digits, '.', '_' or '-' "
             "(or pass a path)"
         )
-    legacy = brains_root() / ref
+    bare = _bare_brains().get(ref)
     workspace = _workspaces()
     registered = workspace.load_registry().get(ref) if workspace is not None else None
     if registered is not None:
-        if legacy.exists():
+        if bare is not None:
             raise ValueError(
                 f"{ref!r} names both a brainkit workspace ({registered}) and a "
-                f"researchkit brain ({legacy}); pass the one you mean as a path"
+                f"researchkit brain ({bare}); pass the one you mean as a path"
             )
         return _workspace_bundle(Path(registered)) or Path(registered)
-    return legacy
+    return bare or brains_root() / ref / "brain"
+
+
+def _ensure(bundle: Path) -> None:
+    """Make ``bundle`` exist: a new named brain as a brainkit workspace, any
+    other path as a plain bundle."""
+    root = bundle.parent
+    named = bundle.name == "brain" and root.parent == brains_root()
+    if named and not (root / "brainkit.toml").is_file():
+        try:
+            from brainkit import onboard
+        except ImportError as e:
+            raise BrainkitMissingError("named brains need brainkit 0.6 or newer") from e
+        # No timer: a scheduler on this machine is the owner's to install
+        # (`brainkit setup NAME` does it).
+        onboard.setup(name=root.name, directory=root, timer=False)
+    bundle.mkdir(parents=True, exist_ok=True)
 
 
 def create_brain(ref: str) -> Path:
     """Create an empty brain ready for ingest and queries (idempotent)."""
     path = resolve_brain(ref)
-    path.mkdir(parents=True, exist_ok=True)
+    _ensure(path)
     _brainkit().build_index(path)
     return path
 
@@ -158,15 +193,10 @@ def describe(path: Path, name: str | None = None) -> BrainInfo:
 def list_brains() -> list[BrainInfo]:
     """Every brain a run can be pointed at by name.
 
-    researchkit's own named brains under :func:`brains_root`, plus the
-    brainkit workspaces registered on this machine (their bundles).
+    The brainkit workspaces registered on this machine (their bundles), plus
+    the plain bundles researchkit used to make.
     """
-    found: dict[str, BrainInfo] = {}
-    root = brains_root()
-    if root.is_dir():
-        for p in sorted(root.iterdir()):
-            if p.is_dir() and (p / "index.md").is_file():
-                found[p.name] = describe(p)
+    found = {name: describe(path) for name, path in _bare_brains().items()}
     workspace = _workspaces()
     for name, ws_root in (workspace.load_registry() if workspace else {}).items():
         try:
@@ -221,10 +251,10 @@ def ingest_into(brain: Path, project_dir: Path) -> dict[str, Any]:
     ``"queued": True`` (with ``"queued_at"``, the copy's path).
     """
     bk = _brainkit()
-    brain.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + _INGEST_WAIT_S
     delay = 1.0
     with _lock_for(brain):
+        _ensure(brain)
         while True:
             try:
                 report = bk.ingest_research_project(project_dir.resolve(), brain)

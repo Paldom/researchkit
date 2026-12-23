@@ -41,7 +41,7 @@ harness path trades breadth for depth (agents that actually read pages).
 
    ```bash
    uv run researchkit explore "TOPIC" --days 7
-   uv run researchkit explore "TOPIC" --materials --ingest ../brainkit/brain
+   uv run researchkit explore "TOPIC" --materials --brain NAME
    ```
 
 3. It is alive, not hung: `[boost]` heartbeat lines on stderr track the
@@ -51,7 +51,8 @@ harness path trades breadth for depth (agents that actually read pages).
    when step 1 set it, else `projects/` (the absolute path is printed as
    `wrote: …`): sub-reports in `subprojects/*/report.md`,
    the super-summary as the parent `report.md`. `--materials` archives cited
-   pages per sub-project; `--ingest <brain>` hands the run to brainkit.
+   pages per sub-project; `--brain NAME` feeds the run
+   into a brainkit brain in `~/brains/NAME` (made if missing).
 
 5. Relay the super-summary; point at the sub-reports for depth. If stderr
    says "super-summary unavailable", the sub-reports still stand.

@@ -55,7 +55,7 @@ it takes 30-90 minutes), quick opinions (`/advise`,
      hackernews skillsh arxiv stackexchange openalex
    ```
 
-   `--materials` / `--ingest <brain>` / `--no-raw` work as in `explore`. In a
+   `--materials` / `--brain NAME` / `--no-raw` work as in `explore`. In a
    hurry, drop `openai claude` from the list: they are the slowest two.
 
 3. It is alive, not hung: `[boost]` heartbeat lines on stderr track the

@@ -63,7 +63,11 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_create_list_and_feed_two_runs(root: Path) -> None:
     brain = brains.create_brain("team")
+    # A workspace where brainkit keeps them, in brainkit's registry.
+    assert brain == root / "brains" / "team" / "brain"
+    assert (brain.parent / "brainkit.toml").is_file()
     assert (brain / "index.md").is_file()
+    assert brains.create_brain("team") == brain == brains.resolve_brain("team")
     a = _run(
         root,
         "20261021_000001_a",
@@ -100,8 +104,33 @@ def test_prior_knowledge_returns_citable_sources(root: Path) -> None:
     assert brains.prior_knowledge(root / "missing", "x") == []
 
 
+def test_the_first_run_fed_to_a_new_name_makes_its_workspace(root: Path) -> None:
+    brain = brains.resolve_brain("fresh")
+    assert not brain.parent.exists()  # looking a name up creates nothing
+    run = _run(root, "20261224_000001_f", "https://f.example/x", "Fresh brains.")
+    assert brains.ingest_into(brain, run)["sources"] == 1
+    assert (brain.parent / "brainkit.toml").is_file()
+    assert [(i.name, i.path) for i in brains.list_brains()] == [("fresh", brain)]
+
+
+def test_the_default_place_is_brainkits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from brainkit import onboard
+
+    monkeypatch.delenv(brains.BRAINS_DIR_ENV, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert brains.brains_root() == tmp_path / onboard.HOME_DIRNAME
+    # A plain bundle from before the move still answers to its name.
+    old = tmp_path / ".researchkit" / "brains" / "old"
+    old.mkdir(parents=True)
+    (old / "index.md").write_text("# old\n")
+    assert brains.resolve_brain("old") == old
+    assert [info.path for info in brains.list_brains()] == [old]
+
+
 def test_names_and_paths(root: Path) -> None:
-    assert brains.resolve_brain("team") == brains.brains_root() / "team"
+    assert brains.resolve_brain("team") == brains.brains_root() / "team" / "brain"
     assert brains.resolve_brain("./local-brain").name == "local-brain"
     with pytest.raises(ValueError):
         brains.resolve_brain("Bad Name!")
@@ -136,15 +165,15 @@ def test_a_workspace_resolves_to_its_bundle_by_name_and_by_path(workspace: Any) 
     assert brains.resolve_brain("proj") == workspace.bundle
     assert brains.resolve_brain(str(workspace.root)) == workspace.bundle
     assert brains.resolve_brain(str(workspace.bundle)) == workspace.bundle
-    # researchkit's own named brains still resolve as before
-    assert brains.resolve_brain("team") == brains.brains_root() / "team"
     [info] = brains.list_brains()
     assert info.name == "proj" and info.path == workspace.bundle
 
 
 def test_a_name_in_both_registries_is_refused(workspace: Any) -> None:
     brains.create_brain("team")
-    (brains.brains_root() / "proj").mkdir()
+    bare = brains.brains_root() / "proj"
+    bare.mkdir()
+    (bare / "index.md").write_text("# proj\n")
     with pytest.raises(ValueError, match="names both a brainkit workspace"):
         brains.resolve_brain("proj")
     assert [info.name for info in brains.list_brains()] == ["proj", "team"]

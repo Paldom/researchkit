@@ -301,20 +301,26 @@ resumes from it, and `--no-resume` re-queries every provider.
 
 ## Build a brain from your research
 
-| Kind                 | What it is                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| The run's own brain  | `projects/<run>/brain/`, built when [brainkit](https://github.com/Paldom/brainkit) is installed               |
-| A shared brain       | Many runs feed one brain; a run with `--brain` starts from what it already knows                              |
-| A brainkit workspace | `--brain` takes a [workspace](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md) by name or path |
+| Kind                | What it is                                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The run's own brain | `projects/<run>/brain/`, built when [brainkit](https://github.com/Paldom/brainkit) is installed                                                            |
+| A shared brain      | Many runs feed one brain; a run with `--brain` starts from what it already knows                                                                           |
+| Where it lives      | A brainkit [workspace](https://github.com/Paldom/brainkit/blob/main/docs/workspace.md) in `~/brains/<name>`; `--brain` takes any workspace by name or path |
 
 ```bash
-uv run researchkit brain create team-notes          # under ~/.researchkit/brains
+uv run researchkit brain create team-notes          # in ~/brains/team-notes
 uv run researchkit "your topic" --brain team-notes  # research, then ingest into it
 uv run researchkit brain add team-notes projects/<earlier-run>
 ```
 
 The web UI, the HTTP API and the MCP server take the same names. By hand:
-`brainkit --brain <dir> ingest projects/<run>`.
+`brainkit --workspace <name> ingest projects/<run>`. Older brains in
+`~/.researchkit/brains` still answer to their names; to move one:
+
+```bash
+mkdir -p ~/brains/<name> && mv ~/.researchkit/brains/<name> ~/brains/<name>/brain
+brainkit setup <name>       # run it in the project's repository; adopts brain/ untouched
+```
 
 ## Plugins
 

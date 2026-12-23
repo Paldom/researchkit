@@ -532,6 +532,8 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
             path = create_brain(params.name)
         except BrainkitMissingError as e:
             raise HTTPException(status_code=503, detail=str(e)) from e
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
         return describe(path, params.name).to_dict()
 
     @app.get("/api/brains/{name}")

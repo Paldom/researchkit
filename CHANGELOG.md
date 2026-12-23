@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A new named brain is a brainkit workspace in brainkit's own place,
+  `~/brains/<name>`, and in its registry, instead of a plain folder under
+  `~/.researchkit/brains` (needs brainkit 0.6). Plain ones already there keep
+  working; the README says how to move them. `RESEARCHKIT_BRAINS_DIR` still
+  moves the folder.
 - Every preset, the `advise-max` flagship set, the article figure and the
   built-in fallbacks move to Opus 5.6 (from Opus 5.5 and Fable 5.2) and
   Sonnet 5.6 (from Sonnet 5.5).
