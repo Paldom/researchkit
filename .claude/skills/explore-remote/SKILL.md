@@ -2,6 +2,8 @@
 name: explore-remote
 description: Runs an explore (boosted, subscription-only research) on a REMOTE researchkit machine over MCP, so the 15-40 minute run and its CLI subscriptions live on that box, not this one. Use when the user says "explore on the remote", "run research on my server/other machine", "explore-remote", or wants a cited report without tying up (or logging into) the local machine. Not for local research (use explore) or quick questions (use advise/council).
 argument-hint: "<topic>"
+metadata:
+  internal: true
 ---
 
 # explore-remote — explore on someone else's machine
@@ -19,17 +21,21 @@ babysit.
 
 ## Preconditions
 
-The remote must be serving the researchkit MCP endpoint:
+The remote must be serving the researchkit MCP endpoint, on loopback only. The
+server has no authentication: anyone who can reach the port can spend the
+remote's subscription quota, so never bind it to a public address.
 
 ```bash
 # on the remote box
-uv run researchkit-mcp --http --host 0.0.0.0 --port 8765
+uv run researchkit-mcp --http --port 8765
 ```
 
-and this machine must have it configured as an MCP server named `researchkit`:
+This machine reaches it through an SSH tunnel, as an MCP server named
+`researchkit`:
 
 ```bash
-claude mcp add --transport http researchkit http://<remote-host>:8765/mcp
+ssh -N -L 8765:127.0.0.1:8765 you@<remote-host>
+claude mcp add --transport http researchkit http://127.0.0.1:8765/mcp
 ```
 
 Check with `claude mcp list`. If the tools below are missing, say so and point

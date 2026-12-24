@@ -1,6 +1,6 @@
 [project]
 name = "researchkit"
-version = "0.7.0"
+version = "0.7.1"
 description = "Define a topic, research everywhere with an LLM council: parallel AI web search synthesized into one cited report"
 readme = "README.md"
 license = "MIT"
@@ -77,12 +77,17 @@ dev = [
 # silently stops all dependency updates.
 exclude-newer = "2026-07-04T00:00:00Z"
 
+# xai-sdk caps packaging below 26 (every release up to 1.21.0) and the patched
+# virtualenv (>=21.14.9, via pre-commit) needs 26.3. The SDK uses only
+# packaging.version, unchanged there. Drop this once xai-sdk lifts the cap.
+override-dependencies = ["packaging>=26.3"]
+
 # Security fixes that postdate the cutoff above (Dependabot, 2026-09-07). Each
 # entry lifts the cutoff for ONE package; the rest of the tree stays pinned.
 [tool.uv.exclude-newer-package]
 aiohttp = "2026-10-06T00:00:00Z"
 cryptography = "2026-08-01T00:00:00Z"
-pyasn1 = "2026-08-01T00:00:00Z"
+pyasn1 = "2026-10-28T00:00:00Z"
 # Stealth browser (researchkit-plugin-stealth): always the newest release — a
 # stale anti-detection build is the bigger risk than a fresh one.
 cloakbrowser = false
@@ -93,14 +98,26 @@ hatchling = "2026-08-01T00:00:00Z"
 pyjwt = "2026-09-24T00:00:00Z"
 httpx2 = "2026-08-19T00:00:00Z"
 httpcore2 = "2026-08-19T00:00:00Z"
-virtualenv = "2026-09-25T00:00:00Z"
+virtualenv = "2026-10-23T00:00:00Z"
 urllib3 = "2026-09-16T00:00:00Z"
 mcp = "2026-09-08T00:00:00Z"
 anyio = "2026-07-13T00:00:00Z"
 # Transitive floors those fixes require.
 yarl = "2026-09-16T00:00:00Z"
-python-discovery = "2026-08-29T00:00:00Z"
+python-discovery = "2026-09-19T00:00:00Z"
 httpx2-jsfetch = "2026-08-08T00:00:00Z"
+# Dependabot alerts 2026-12-24: each lifted to the day after its patched release
+# (pyasn1 and virtualenv above too).
+certifi = "2026-10-19T00:00:00Z"
+filelock = "2026-11-23T00:00:00Z"
+lxml-html-clean = "2026-11-27T00:00:00Z"
+multidict = "2026-09-22T00:00:00Z"
+opentelemetry-api = "2026-10-30T00:00:00Z"
+pypdf = "2026-11-27T00:00:00Z"
+# What those fixes require (python-discovery above too).
+opentelemetry-sdk = "2026-10-30T00:00:00Z"
+opentelemetry-semantic-conventions = "2026-10-30T00:00:00Z"
+packaging = "2026-08-05T00:00:00Z"
 
 [tool.pytest.ini_options]
 minversion = "9.0"

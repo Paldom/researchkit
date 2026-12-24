@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-24
+
+### Changed
+
+- The `explore-remote` skill is internal: it stays in the repository but is no
+  longer listed on skills.sh or installed by `npx skills add Paldom/researchkit`.
+  Seven skills are published.
+
+### Security
+
+- `explore-remote` told the reader to serve the MCP endpoint, which has no
+  authentication, on every network interface. It now describes the SSH tunnel
+  the README recommends.
+- Every open dependency alert is fixed. Python: `pypdf` 7.2.0, `certifi`
+  2026.10.18, `pyasn1` 0.6.5, `filelock` 4.3.0, `lxml-html-clean` 0.4.7,
+  `multidict` 6.9.1, `opentelemetry-api` 1.45.2 and `virtualenv` 21.14.13. Web
+  UI build and tests: `vite`, `eslint`, `typescript-eslint` and `jsdom`, with
+  the patched `cross-spawn`, `minimatch`, `postcss-selector-parser` and
+  `parse5` under them.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added
