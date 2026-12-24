@@ -256,7 +256,9 @@ class TestHarvestThenDelete:
         assert list((tmp_path / "repos").iterdir()) == []
         assert not any(dest.exists() for dest in seen)
 
-    def test_only_readable_files_are_downloaded(self, tmp_path: Path) -> None:
+    def test_only_readable_files_are_downloaded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         import subprocess
 
         origin = tmp_path / "origin"
@@ -270,7 +272,10 @@ class TestHarvestThenDelete:
         subprocess.run([*git, "config", "uploadpack.allowFilter", "true"], check=True)
 
         dest = tmp_path / "clone"
+        # As under a git hook of some other repository, which must stay as it is.
+        monkeypatch.setenv("GIT_DIR", str(tmp_path / "somebody-elses.git"))
         repos_mod._clone(f"file://{origin}", dest)
+        assert not (tmp_path / "somebody-elses.git").exists()
         assert (dest / "src" / "core.py").is_file() and (dest / "README.md").is_file()
         assert not (dest / "demo.mp4").exists()
         assert not (dest / "node_modules").exists()

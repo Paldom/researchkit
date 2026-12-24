@@ -25,6 +25,7 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -70,7 +71,7 @@ from researchkit.repo_lessons import (
     lessons_markdown,
     load_lessons,
 )
-from researchkit.safe_io import atomic_write_text
+from researchkit.safe_io import atomic_write_text, safe_point
 from researchkit.urls import canonical_url
 
 if TYPE_CHECKING:
@@ -321,14 +322,24 @@ def _ledger(
     provider_texts: list[str],
     model: str,
     budget: float,
+    cache: Path | None = None,
 ) -> tuple[list[Entity], list[str], str | None]:
     """The entity ledger (entities, unverified names), or an empty one and
-    the reason; never raises."""
+    the reason; never raises. Answers are kept in ``cache`` as they come: it
+    takes about 70 calls, and a run stopped at the 60th resumes there."""
 
     def write(system: str, user: str) -> str | None:
-        return _Writer(system, model=model, max_budget=budget, stage="entities").write(
+        key = hashlib.sha256(f"{model}\0{system}\0{user}".encode()).hexdigest()[:32]
+        saved = cache / f"{key}.txt" if cache is not None else None
+        if saved is not None and saved.is_file():
+            return saved.read_text(encoding="utf-8")
+        text = _Writer(system, model=model, max_budget=budget, stage="entities").write(
             user
         )
+        if text and saved is not None:
+            saved.parent.mkdir(exist_ok=True)
+            atomic_write_text(saved, text)
+        return text
 
     try:
         return *build_ledger(
@@ -340,6 +351,7 @@ def _ledger(
 
 # Body and ledger of a pass whose later writers failed (see publish()).
 _STATE_FILE = "publish_state.json"
+_LEDGER_CACHE = "publish_ledger"  # the ledger's answers, until a pass finishes
 
 
 def _kept_stage(
@@ -434,6 +446,7 @@ def publish(
             [r.raw_text for r in bundle.provider_results if r.is_success],
             ledger_model,
             ledger_budget,
+            project_dir / _LEDGER_CACHE if project_dir is not None else None,
         )
         body_writer = _Writer(
             get_report_body_system_prompt(),
@@ -495,6 +508,7 @@ def publish(
                     }
                 ),
             )
+            safe_point()
     if project_dir is not None:  # the complete ledger, or no stale one
         full = landscape_markdown(
             entities, unverified, urls={s.n: s.url for s in evidence.sources}
@@ -592,6 +606,7 @@ def publish(
             }
     if project_dir is not None and lead is not None and article is not None:
         (project_dir / _STATE_FILE).unlink(missing_ok=True)
+        shutil.rmtree(project_dir / _LEDGER_CACHE, ignore_errors=True)
     issues = check_publication({"report.md": report_text}, cited, archive_text)
     if article:
         issues += _article_link_issues(article, evidence)

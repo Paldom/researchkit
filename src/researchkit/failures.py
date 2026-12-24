@@ -135,12 +135,20 @@ DEFAULT_EXHAUSTED_TTL_S = 3600.0
 _MAX_TTL_S = 24 * 3600.0  # never park a pool longer than a day on one message
 
 
-def _ttl_from(message: str) -> float:
+def reset_seconds(message: str) -> float | None:
+    """How long until the quota in ``message`` is back, when it says so."""
     m = _RESETS_IN.search(message)
     if not m or not any(m.groups()):
-        return DEFAULT_EXHAUSTED_TTL_S
+        return None
     h, mi, s = (int(g) if g else 0 for g in m.groups())
-    return float(min(max(h * 3600 + mi * 60 + s, 60), _MAX_TTL_S))
+    return float(h * 3600 + mi * 60 + s)
+
+
+def _ttl_from(message: str) -> float:
+    left = reset_seconds(message)
+    if left is None:
+        return DEFAULT_EXHAUSTED_TTL_S
+    return min(max(left, 60.0), _MAX_TTL_S)
 
 
 _lock = threading.Lock()

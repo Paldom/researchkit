@@ -7,6 +7,8 @@ timing, and the review flagged the suite spending ~2 minutes in real sleeps.
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
 import researchkit.network_retry as network_retry
@@ -18,6 +20,25 @@ def _fast_network_backoff() -> None:
     network_retry.DEFAULT_BACKOFF_MIN = 0.0
     network_retry.DEFAULT_BACKOFF_MAX = 0.01
     network_retry.DEFAULT_JITTER_MAX = 0.01
+
+
+@pytest.fixture(autouse=True)
+def _no_inherited_git_repository(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Run from a push hook, the tests inherit GIT_DIR: a test that made a
+    # repository of its own staged its files in this one (2026-12-24).
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+
+
+@pytest.fixture(autouse=True)
+def _own_run_slots(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The slots are machine-wide: with ten real runs going, every test that
+    # runs a pipeline waited for one of them to finish.
+    monkeypatch.setenv(
+        "RESEARCHKIT_RUNS_DIR", str(tmp_path_factory.mktemp("run-slots"))
+    )
 
 
 @pytest.fixture(autouse=True)

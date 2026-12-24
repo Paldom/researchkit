@@ -1,67 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { parseDone, parseErrorMessage, parseProgress } from './sse'
+import { parseEvent } from './sse'
 
-describe('parseProgress', () => {
-  it('parses a full progress payload', () => {
-    const data = JSON.stringify({
-      stage: 'provider',
-      message: 'openai finished',
+describe('parseEvent', () => {
+  it('parses a full payload', () => {
+    const event = {
+      stage: 'provider_done',
+      message: 'openai: failed',
       provider: 'openai',
+      subproject: 'part one',
+      error: 'quota reached',
+      at: 1.5,
       done: 2,
       total: 4,
-    })
-    expect(parseProgress(data)).toEqual({
-      stage: 'provider',
-      message: 'openai finished',
-      provider: 'openai',
-      done: 2,
-      total: 4,
-    })
+    }
+    expect(parseEvent(JSON.stringify(event))).toEqual(event)
   })
 
-  it('parses a minimal payload and drops wrongly-typed optionals', () => {
+  it('drops wrongly-typed optionals', () => {
     const data = JSON.stringify({ stage: 'search', message: 'querying', done: 'nope' })
-    expect(parseProgress(data)).toEqual({
-      stage: 'search',
-      message: 'querying',
-      provider: undefined,
-      done: undefined,
-      total: undefined,
-    })
+    expect(parseEvent(data)?.done).toBeUndefined()
   })
 
-  it('returns null for missing required fields', () => {
-    expect(parseProgress(JSON.stringify({ stage: 'x' }))).toBeNull()
-    expect(parseProgress(JSON.stringify({ message: 'x' }))).toBeNull()
-  })
-
-  it('returns null for non-JSON and non-object payloads', () => {
-    expect(parseProgress('not json')).toBeNull()
-    expect(parseProgress('42')).toBeNull()
-    expect(parseProgress('null')).toBeNull()
-  })
-})
-
-describe('parseDone', () => {
-  it('extracts the project name', () => {
-    expect(parseDone(JSON.stringify({ project: '20260705_ai_agents' }))).toBe('20260705_ai_agents')
-  })
-
-  it('returns null for malformed payloads', () => {
-    expect(parseDone('{}')).toBeNull()
-    expect(parseDone('boom')).toBeNull()
-  })
-})
-
-describe('parseErrorMessage', () => {
-  it('extracts the message', () => {
-    expect(parseErrorMessage(JSON.stringify({ message: 'provider exploded' }))).toBe(
-      'provider exploded',
-    )
-  })
-
-  it('returns null for malformed payloads', () => {
-    expect(parseErrorMessage('{}')).toBeNull()
-    expect(parseErrorMessage('')).toBeNull()
+  it('returns null for missing required fields and for non-objects', () => {
+    expect(parseEvent(JSON.stringify({ stage: 'x' }))).toBeNull()
+    expect(parseEvent(JSON.stringify({ message: 'x' }))).toBeNull()
+    expect(parseEvent('not json')).toBeNull()
+    expect(parseEvent('null')).toBeNull()
   })
 })

@@ -37,6 +37,7 @@ from researchkit.providers.base import (
     SourceType,
     provider_http_timeout,
 )
+from researchkit.safe_io import check_cancelled, sleep_unless_cancelled
 from researchkit.site_research.connectors.base import BaseSiteConnector
 from researchkit.site_research.types import (
     ExtractedFact,
@@ -61,9 +62,13 @@ __all__ = [
     "Source",
     "SourceType",
     "TopicRelevance",
+    # A stopped run reaches a plugin that calls this in its loops (it raises)
+    # and sleeps with the other instead of time.sleep.
+    "check_cancelled",
     "complete_via_spec",
     "is_cli_backed_spec",
     "provider_http_timeout",
+    "sleep_unless_cancelled",
     "with_network_retry",
 ]
 

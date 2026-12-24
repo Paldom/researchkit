@@ -18,6 +18,7 @@ from researchkit.plugin_api import ProviderContext
 from researchkit.plugins import Registry, get_registry
 from researchkit.project import UserFileSource, UserUrlSource
 from researchkit.providers import BaseProvider, ProviderResult
+from researchkit.safe_io import StoppableExecutor
 from researchkit.summarizer import Summarizer
 
 if TYPE_CHECKING:
@@ -68,6 +69,38 @@ class InsightBundle:
     # provenance is serialized here — the harvested text lives in repos/<slug>.md,
     # and a compact card of it reaches the final analysis.
     repo_extracts: list[dict[str, Any]] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InsightBundle:
+        """A saved bundle (``result.json``, or the collect checkpoint)."""
+        from researchkit.project import UserFileSource, UserUrlSource
+        from researchkit.providers.base import ProviderResult
+        from researchkit.site_research.types import SiteResearchBundle
+
+        site = data.get("site_research")
+        return cls(
+            topic=str(data.get("topic") or ""),
+            keywords=list(data.get("keywords") or []),
+            days=int(data.get("days") or 7),
+            providers_queried=list(data.get("providers_queried") or []),
+            meta_summary=str(data.get("meta_summary") or ""),
+            provider_results=[
+                ProviderResult.from_dict(r) for r in data.get("provider_results") or []
+            ],
+            individual_summaries=dict(data.get("individual_summaries") or {}),
+            professional_overview_markdown=data.get("professional_overview_markdown"),
+            provider_models=dict(data.get("provider_models") or {}),
+            system_config_used=dict(data.get("system_config_used") or {}),
+            site_research=SiteResearchBundle.from_dict(site) if site else None,
+            synthesized_keywords=data.get("synthesized_keywords"),
+            provider_keywords=data.get("provider_keywords"),
+            user_url_sources=[
+                UserUrlSource.from_dict(s) for s in data.get("user_url_sources") or []
+            ],
+            user_file_sources=[
+                UserFileSource.from_dict(s) for s in data.get("user_file_sources") or []
+            ],
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -635,6 +668,7 @@ class InsightAggregator:
                         "message": f"{provider_name}: {'success' if ok else 'failed'}",
                         "provider": provider_name,
                         "ok": ok,
+                        **({} if ok else {"error": (result.error or "")[:500]}),
                         "done": done_count,
                         "total": total,
                         "sources": sources_count,
@@ -1339,11 +1373,16 @@ class InsightAggregator:
         Jupyter notebooks or async hosts) by using nest_asyncio if available,
         or falling back to running in a new thread with context propagation.
         """
+
+        async def stoppable():
+            asyncio.get_running_loop().set_default_executor(StoppableExecutor())
+            return await coro
+
         try:
             asyncio.get_running_loop()
         except RuntimeError:
             # No running loop, safe to use asyncio.run
-            return asyncio.run(coro)
+            return asyncio.run(stoppable())
 
         # A loop is already running on this thread (Jupyter / async host). Run the
         # coroutine in a fresh thread with its own event loop rather than
@@ -1354,7 +1393,7 @@ class InsightAggregator:
 
         ctx = contextvars.copy_context()
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(ctx.run, asyncio.run, coro).result()
+            return pool.submit(ctx.run, asyncio.run, stoppable()).result()
 
     def collect_sync(
         self,

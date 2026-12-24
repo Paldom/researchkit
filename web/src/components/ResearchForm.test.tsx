@@ -47,11 +47,11 @@ const harnessConfig: ConfigResponse = { ...config, presets: [...config.presets, 
 
 const HARNESS_LABEL = 'Harness only (no API keys)'
 
-const noop = () => undefined
+const noop = () => Promise.resolve(null)
 
 describe('ResearchForm', () => {
   it('pre-checks exactly the providers and site connectors config marks as default', () => {
-    const { unmount } = render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    const { unmount } = render(<ResearchForm config={config} onSubmit={noop} />)
     for (const p of [...ALL_PROVIDERS, ...ALL_CONNECTORS]) {
       expect(screen.getByLabelText<HTMLInputElement>(p).checked).toBe(true)
     }
@@ -60,7 +60,6 @@ describe('ResearchForm', () => {
     render(
       <ResearchForm
         config={{ ...config, default_providers: ['openai'], default_sites: ['exa'] }}
-        running={false}
         onSubmit={noop}
       />,
     )
@@ -71,25 +70,21 @@ describe('ResearchForm', () => {
   })
 
   it('hides the sites group when site research is off or no connectors exist', () => {
-    const { unmount } = render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    const { unmount } = render(<ResearchForm config={config} onSubmit={noop} />)
     expect(screen.getByLabelText('exa')).toBeTruthy()
     fireEvent.click(screen.getByLabelText('Site research'))
     expect(screen.queryByLabelText('exa')).toBeNull()
     unmount()
 
     render(
-      <ResearchForm
-        config={{ ...config, connectors: [], default_sites: [] }}
-        running={false}
-        onSubmit={noop}
-      />,
+      <ResearchForm config={{ ...config, connectors: [], default_sites: [] }} onSubmit={noop} />,
     )
     expect(screen.queryByText('Sites')).toBeNull()
   })
 
   it('submits the full research request with custom days and sources', () => {
-    const onSubmit = vi.fn()
-    render(<ResearchForm config={config} running={false} onSubmit={onSubmit} />)
+    const onSubmit = vi.fn().mockResolvedValue(null)
+    render(<ResearchForm config={config} onSubmit={onSubmit} />)
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: '  AI agents  ' } })
     fireEvent.change(screen.getByLabelText('Days'), { target: { value: '45' } })
@@ -108,6 +103,7 @@ describe('ResearchForm', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
 
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({
+      request_id: expect.any(String),
       topic: 'AI agents',
       days: 45,
       providers: ['openai', 'gemini', 'grok', 'tavily', 'claude', 'github', 'glm'],
@@ -124,52 +120,65 @@ describe('ResearchForm', () => {
     })
   })
 
-  it('offers only the brains that exist, and remembers the last choice', () => {
+  it('offers the brain used last first, but never preselects it', async () => {
     localStorage.clear()
-    const onSubmit = vi.fn()
+    const onSubmit = vi.fn().mockResolvedValue(null)
     const first = render(
-      <ResearchForm
-        config={config}
-        running={false}
-        onSubmit={onSubmit}
-        brains={['team', 'acme']}
-      />,
+      <ResearchForm config={config} onSubmit={onSubmit} brains={['team', 'acme']} />,
     )
+    const brain = () => screen.getByLabelText('Brain') as HTMLSelectElement
+    const names = () => [...brain().options].map((o) => o.text).slice(1)
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
-    const brain = screen.getByLabelText('Brain') as HTMLSelectElement
-    expect([...brain.options].map((o) => o.text).slice(1)).toEqual(['team', 'acme', '+ New brain…'])
-    expect(brain.value).toBe('')
-
-    fireEvent.change(brain, { target: { value: 'acme' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
+    expect(names()).toEqual(['team', 'acme', '+ New brain…'])
+    fireEvent.change(brain(), { target: { value: 'acme' } })
+    // The button names where the run goes, so a wrong brain is seen in time.
+    fireEvent.submit(screen.getByRole('button', { name: 'Start research and save to acme' }))
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: 'acme' }))
+    // Even within the same visit the next run has to choose again.
+    await waitFor(() => expect(brain().value).toBe(''))
     first.unmount()
 
-    // The next visit starts on the brain used last ...
     const second = render(
-      <ResearchForm config={config} running={false} onSubmit={vi.fn()} brains={['team', 'acme']} />,
+      <ResearchForm config={config} onSubmit={noop} brains={['team', 'acme']} />,
     )
-    expect((screen.getByLabelText('Brain') as HTMLSelectElement).value).toBe('acme')
-    // ... "None" is remembered too: that run stays out of every brain ...
-    fireEvent.change(screen.getByLabelText('Brain'), { target: { value: '' } })
+    expect(brain().value).toBe('')
+    expect(names()).toEqual(['acme (used last)', 'team', '+ New brain…'])
     second.unmount()
-    const third = render(
-      <ResearchForm config={config} running={false} onSubmit={vi.fn()} brains={['team', 'acme']} />,
-    )
-    expect((screen.getByLabelText('Brain') as HTMLSelectElement).value).toBe('')
-    third.unmount()
 
-    // ... and a remembered brain that no longer exists is not sent.
+    // One that no longer exists is not offered.
     localStorage.setItem('researchkit.brain', 'gone')
-    const onLater = vi.fn()
-    render(<ResearchForm config={config} running={false} onSubmit={onLater} brains={['team']} />)
-    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
+    render(<ResearchForm config={config} onSubmit={noop} brains={['team']} />)
+    expect(names()).toEqual(['team', '+ New brain…'])
+  })
+
+  it('keeps the form, says why, and retries as the same run when a start is refused', async () => {
+    const onSubmit = vi.fn().mockResolvedValueOnce('20 runs are active').mockResolvedValue(null)
+    render(<ResearchForm config={config} onSubmit={onSubmit} />)
+    const topic = screen.getByLabelText('Topic') as HTMLTextAreaElement
+    fireEvent.change(topic, { target: { value: 'AI agents' } })
     fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
-    expect(onLater).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ brain: null }))
+    // A second press while the first is on its way does nothing.
+    fireEvent.submit(screen.getByRole('button', { name: 'Starting…' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('20 runs are active')
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(topic.value).toBe('AI agents')
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Start research' }))
+    await waitFor(() => expect(topic.value).toBe(''))
+    const [first, second] = onSubmit.mock.calls.map(([request]) => request.request_id)
+    expect(first).toBe(second)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('warns when the topic is already being researched', () => {
+    render(<ResearchForm config={config} onSubmit={noop} activeTopics={['AI agents']} />)
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents ' } })
+    expect(screen.getByRole('status').textContent).toContain('pays for it twice')
+    expect(screen.getByRole('button', { name: 'Start it again' })).toBeTruthy()
   })
 
   it('quick-pick chips set the days input and out-of-range days block submit', () => {
-    render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    render(<ResearchForm config={config} onSubmit={noop} />)
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'x' } })
 
     fireEvent.click(screen.getByRole('button', { name: '90' }))
@@ -183,7 +192,7 @@ describe('ResearchForm', () => {
   })
 
   it('switches between the custom source tabs', () => {
-    render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    render(<ResearchForm config={config} onSubmit={noop} />)
 
     expect(screen.getByText(/Drag documents here/)).toBeTruthy() // Files is the default tab
 
@@ -195,7 +204,7 @@ describe('ResearchForm', () => {
   })
 
   it('adds valid files, rejects bad ones, and removes files', async () => {
-    render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    render(<ResearchForm config={config} onSubmit={noop} />)
 
     const good = new File(['# notes'], 'notes.md', { type: 'text/markdown' })
     const wrongType = new File(['MZ'], 'evil.exe', { type: 'application/octet-stream' })
@@ -211,7 +220,7 @@ describe('ResearchForm', () => {
   })
 
   it('boost disables the whole custom sources section', () => {
-    render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    render(<ResearchForm config={config} onSubmit={noop} />)
     fireEvent.click(screen.getByLabelText('Boost (LLM council)'))
 
     for (const tab of ['Files', 'Links', 'Text']) {
@@ -225,13 +234,13 @@ describe('ResearchForm', () => {
   })
 
   it('hides the harness toggle when "harness" is not in presets', () => {
-    render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+    render(<ResearchForm config={config} onSubmit={noop} />)
     expect(screen.queryByLabelText(HARNESS_LABEL)).toBeNull()
   })
 
   it('harness mode forces preset, providers, and site research in the payload', () => {
-    const onSubmit = vi.fn()
-    render(<ResearchForm config={harnessConfig} running={false} onSubmit={onSubmit} />)
+    const onSubmit = vi.fn().mockResolvedValue(null)
+    render(<ResearchForm config={harnessConfig} onSubmit={onSubmit} />)
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
     fireEvent.click(screen.getByLabelText(HARNESS_LABEL))
@@ -263,8 +272,8 @@ describe('ResearchForm', () => {
   })
 
   it('toggling harness off restores the previous selections and payload', () => {
-    const onSubmit = vi.fn()
-    render(<ResearchForm config={harnessConfig} running={false} onSubmit={onSubmit} />)
+    const onSubmit = vi.fn().mockResolvedValue(null)
+    render(<ResearchForm config={harnessConfig} onSubmit={onSubmit} />)
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'AI agents' } })
     fireEvent.click(screen.getByLabelText('perplexity')) // custom selection before toggling
@@ -286,28 +295,24 @@ describe('ResearchForm', () => {
     )
   })
 
-  it('disables submit while running and when topic is empty', () => {
-    const { rerender } = render(<ResearchForm config={config} running={false} onSubmit={noop} />)
+  it('disables submit when topic is empty', () => {
+    render(<ResearchForm config={config} onSubmit={noop} />)
     const button = screen.getByRole('button', { name: 'Start research' })
     expect(button).toHaveProperty('disabled', true) // empty topic
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'x' } })
     expect(button).toHaveProperty('disabled', false)
-
-    rerender(<ResearchForm config={config} running={true} onSubmit={noop} />)
-    expect(screen.getByRole('button', { name: 'Researching…' })).toHaveProperty('disabled', true)
   })
 
   it('creates a brain from the dropdown and selects it', async () => {
     localStorage.clear()
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ name: 'fresh' })))
     vi.stubGlobal('fetch', fetchMock)
-    const onSubmit = vi.fn()
-    const onBrainsChanged = vi.fn()
+    const onSubmit = vi.fn().mockResolvedValue(null)
+    const onBrainsChanged = vi.fn().mockResolvedValue(null)
     render(
       <ResearchForm
         config={config}
-        running={false}
         onSubmit={onSubmit}
         brains={['team']}
         onBrainsChanged={onBrainsChanged}

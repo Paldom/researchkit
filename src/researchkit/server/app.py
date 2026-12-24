@@ -1,31 +1,31 @@
 """FastAPI backend serving the researchkit REST/SSE API and the built web UI.
 
-Minimal by design: research runs execute in daemon threads with an in-memory
-run registry, progress streams over Server-Sent Events, and the built React
-frontend (web/dist) is served from the same origin. Single-process only —
-front it with a real ASGI deployment (and auth) if you expose it beyond
-localhost.
+Research runs execute in threads of this process and are kept on disk
+(:mod:`researchkit.server.runs`): they can be paused, stopped and resumed, and
+survive a page reload or a restart. Progress streams over Server-Sent Events,
+and the built React frontend (web/dist) is served from the same origin.
+Single-process only — front it with a real ASGI deployment (and auth) if you
+expose it beyond localhost.
 
 Requires the ``server`` extra: ``pip install "researchkit[server]"``.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
-import queue
 import re
 import secrets
-import threading
-import uuid
-from collections import OrderedDict
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -35,6 +35,7 @@ from researchkit import __version__
 from researchkit.materials import DEFAULT_LIMIT
 from researchkit.project import PROJECTS_DIR, Project, list_projects
 from researchkit.safe_io import guard_no_nested_run
+from researchkit.server.runs import Run, RunConflict, RunManager, TooManyRuns
 from researchkit.service import SocialResearchService
 
 logger = logging.getLogger(__name__)
@@ -59,9 +60,11 @@ def _default_sites() -> list[str]:
     return default_site_research_sites()
 
 
-_MAX_TRACKED_RUNS = 100
-_MAX_ACTIVE_RUNS = 4
+# A run waits for a machine-wide slot before it spends, so this only keeps a
+# runaway client from queueing without end.
+_MAX_ACTIVE_RUNS = 20
 _SSE_HEARTBEAT_SECONDS = 15.0
+_DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")  # vite dev
 
 
 _BRAIN_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -115,6 +118,8 @@ class ResearchIn(BaseModel):
     user_urls: list[str] = Field(default_factory=list, max_length=25)
     user_files: list[UserFileIn] = Field(default_factory=list, max_length=10)
     user_texts: list[str] = Field(default_factory=list, max_length=5)
+    # One id per press of the button: sent twice, it starts one run.
+    request_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("user_texts")
     @classmethod
@@ -138,22 +143,10 @@ class PresetIn(BaseModel):
     preset: str = Field(min_length=1, max_length=100)
 
 
-class RunStatus(BaseModel):
-    """Response body for GET /api/research/{run_id}."""
+class ResumeProjectIn(BaseModel):
+    """Request body for POST /api/projects/{name}/resume."""
 
-    status: str
-    project: str | None = None
-    error: str | None = None
-
-
-class _RunState:
-    """Mutable state for one background research run."""
-
-    def __init__(self) -> None:
-        self.events: queue.Queue[dict[str, Any] | None] = queue.Queue()
-        self.status = "running"
-        self.project: str | None = None
-        self.error: str | None = None
+    brain: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
 _SOURCE_EXTENSIONS = {".md", ".markdown", ".txt", ".rst"}
@@ -203,27 +196,42 @@ def _web_dist() -> Path | None:
     return candidate if (candidate / "index.html").is_file() else None
 
 
-def create_app(service: SocialResearchService | None = None) -> FastAPI:
-    """Build the FastAPI app (service injectable for tests)."""
+def create_app(
+    service: SocialResearchService | None = None,
+    *,
+    runs_dir: Path | None = None,
+    allowed_hosts: frozenset[str] = frozenset(),
+    keep_awake: bool = False,
+) -> FastAPI:
+    """Build the FastAPI app (service and run folder injectable for tests).
+
+    ``allowed_hosts``: the names this server answers to (empty = any).
+    ``keep_awake``: hold off idle sleep while a run is active (macOS).
+    """
     # Provider API keys from ./.env, like the CLI. Lives here (not main())
     # so custom ASGI deployments of create_app() get keys too.
     load_dotenv()
-    app = FastAPI(title="researchkit", version=__version__, docs_url="/api/docs")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        runs.close()
+
+    app = FastAPI(
+        title="researchkit",
+        version=__version__,
+        docs_url="/api/docs",
+        lifespan=lifespan,
+    )
     app.add_middleware(
         CORSMiddleware,
         # Same-origin in production; localhost origins cover `vite dev`.
-        allow_origins=[
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-        ],
+        allow_origins=list(_DEV_ORIGINS),
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
     svc = service or SocialResearchService()
-    runs: OrderedDict[str, _RunState] = OrderedDict()
-    runs_lock = threading.Lock()
-
     # Optional bearer-token auth (RESEARCHKIT_AUTH_TOKEN). The API can start
     # paid provider work and read stored reports, so anything beyond loopback
     # must set this (enforced in main()).
@@ -241,122 +249,144 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
                     return JSONResponse({"detail": "Unauthorized"}, status_code=401)
             return await call_next(request)
 
-    def _register_run(run_id: str, state: _RunState) -> None:
-        with runs_lock:
-            if (
-                sum(1 for s in runs.values() if s.status == "running")
-                >= _MAX_ACTIVE_RUNS
-            ):
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Too many active runs (max {_MAX_ACTIVE_RUNS})",
-                )
-            runs[run_id] = state
-            # Evict oldest *finished* runs only; active runs stay reachable.
-            finished = [rid for rid, s in runs.items() if s.status != "running"]
-            while len(runs) > _MAX_TRACKED_RUNS and finished:
-                runs.pop(finished.pop(0), None)
+    @app.middleware("http")
+    async def _same_site_only(request: Request, call_next: Any) -> Any:
+        # Any web page can send a POST without a body to localhost: without
+        # this, a visited page could resume a run and spend quota.
+        host = request.headers.get("host", "")
+        origin = request.headers.get("origin")
+        if allowed_hosts and urlsplit(f"//{host}").hostname not in allowed_hosts:
+            return JSONResponse({"detail": "Unknown host"}, status_code=403)
+        if (
+            origin
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and origin not in _DEV_ORIGINS
+            and urlsplit(origin).netloc != host
+        ):
+            return JSONResponse({"detail": "Cross-site request"}, status_code=403)
+        return await call_next(request)
 
-    def _get_run(run_id: str) -> _RunState:
-        with runs_lock:
-            state = runs.get(run_id)
-        if state is None:
-            raise HTTPException(status_code=404, detail="Unknown run id")
-        return state
-
-    def _execute(state: _RunState, params: ResearchIn) -> None:
-        try:
-            # Fresh service per run unless one was injected (tests): isolates
-            # concurrent runs from any shared-state assumptions in the engine.
-            run_svc = svc if service is not None else SocialResearchService()
-            # None = the preset decides (harness presets declare a zero-key set);
-            # substituting every known provider bypassed that.
-            providers = list(params.providers) if params.providers else None
-            brain = _brain_path(params.brain)
-            if params.boost:
-                boosted = run_svc.create_and_run_boosted(
-                    params.topic,
-                    days=params.days,
-                    providers=providers,
-                    sources=params.sources,
-                    include_raw=params.include_raw,
-                    preset_name=params.preset,
-                    site_research_enabled=params.site_research,
-                    site_research_sites=params.site_research_sites,
-                    force_boost=True,
-                    progress=state.events.put,
-                    materials=params.materials,
-                    materials_limit=params.materials_limit,
-                )
-                state.project = boosted.project.name
-            elif params.user_urls or params.user_files or params.user_texts:
-                project = run_svc.create_project(
-                    topic=params.topic,
-                    keywords=params.keywords,
-                    days=params.days,
-                    providers=providers,
-                    sources=params.sources,
-                    include_raw=params.include_raw,
-                    preset_name=params.preset,
-                    site_research_enabled=params.site_research,
-                    site_research_sites=params.site_research_sites,
-                )
-                for url in params.user_urls:
-                    try:
-                        run_svc.add_user_source(project, url)
-                    except Exception:
-                        logger.warning("Skipping invalid user URL %r", url)
-                _attach_document_sources(run_svc, project, params)
+    def _execute(run: Run, emit: Callable[[dict[str, Any]], None]) -> None:
+        """Do one run's research, from the start or from where it stopped."""
+        # Fresh service per run unless one was injected (tests): isolates
+        # concurrent runs from any shared-state assumptions in the engine.
+        run_svc = svc if service is not None else SocialResearchService()
+        brain = _brain_path(run.brain)
+        if run.project is not None:
+            project = _find_project(run.project)
+            boosted = bool(project.list_subprojects())
+            keep = {
+                key: run.params[key]
+                for key in ("materials", "materials_limit")
+                if key in run.params
+            }
+            if boosted and project.resumable:
+                run_svc.resume_boosted(project, progress=emit, **keep)
+            elif project.resumable:
                 run_svc.run_project(
-                    project,
-                    progress=state.events.put,
-                    brain=brain,
-                    materials=params.materials,
-                    materials_limit=params.materials_limit,
+                    project, progress=emit, brain=brain, patient=True, **keep
                 )
-                state.project = project.name
-            else:
-                project, _artifacts = run_svc.create_and_run_project(
-                    topic=params.topic,
-                    keywords=params.keywords,
-                    days=params.days,
-                    providers=providers,
-                    sources=params.sources,
-                    include_raw=params.include_raw,
-                    preset_name=params.preset,
-                    site_research_enabled=params.site_research,
-                    site_research_sites=params.site_research_sites,
-                    progress=state.events.put,
-                    brain=brain,
-                    materials=params.materials,
-                    materials_limit=params.materials_limit,
-                )
-                state.project = project.name
-            if params.boost and brain is not None and state.project:
-                # Boosted: one ingest of the parent (brainkit recurses).
-                from researchkit.brains import ingest_into
+                return
+            # Finished, but its brain may not have it yet (adding is a no-op
+            # when it does).
+            _save_to_brain(brain, project.name, emit)
+            return
 
+        params = ResearchIn(**run.params)
+        # None = the preset decides (harness presets declare a zero-key set);
+        # substituting every known provider bypassed that.
+        request: dict[str, Any] = {
+            "topic": params.topic,
+            "days": params.days,
+            "providers": list(params.providers) if params.providers else None,
+            "sources": params.sources,
+            "include_raw": params.include_raw,
+            "preset_name": params.preset,
+            "site_research_enabled": params.site_research,
+            "site_research_sites": params.site_research_sites,
+        }
+        options: dict[str, Any] = {
+            "progress": emit,
+            "materials": params.materials,
+            "materials_limit": params.materials_limit,
+            "patient": True,
+        }
+
+        def on_project(project: Project) -> None:
+            runs.attach(run, project.name)
+
+        if params.boost:
+            result = run_svc.create_and_run_boosted(
+                **request, **options, force_boost=True, on_project=on_project
+            )
+            on_project(result.project)
+            _save_to_brain(brain, result.project.name, emit)
+        elif params.user_urls or params.user_files or params.user_texts:
+            project = run_svc.create_project(keywords=params.keywords, **request)
+            for url in params.user_urls:
                 try:
-                    ingest_into(brain, PROJECTS_DIR / state.project)
+                    run_svc.add_user_source(project, url)
                 except Exception:
-                    # The research is finished and on disk: a brain that
-                    # could not take it is not a failed run. It can be saved
-                    # again from the result page.
-                    logger.exception("Could not save %s into the brain", state.project)
-                    state.events.put(
-                        {
-                            "stage": "brain_failed",
-                            "message": "The run finished, but saving it into "
-                            "the brain failed. Save it again from the result.",
-                        }
-                    )
-            state.status = "done"
-        except Exception as e:  # surface any pipeline failure to the client
-            logger.exception("Research run failed")
-            state.error = str(e)[:500]
-            state.status = "error"
-        finally:
-            state.events.put(None)  # terminal sentinel
+                    logger.warning("Skipping invalid user URL %r", url)
+            _attach_document_sources(run_svc, project, params)
+            on_project(project)
+            run_svc.run_project(project, brain=brain, **options)
+        else:
+            project, _artifacts = run_svc.create_and_run_project(
+                keywords=params.keywords,
+                brain=brain,
+                on_project=on_project,
+                **request,
+                **options,
+            )
+            on_project(project)
+
+    def _save_to_brain(
+        brain: Path | None, project: str, emit: Callable[[dict[str, Any]], None]
+    ) -> None:
+        """One ingest of a finished run (brainkit recurses into its parts)."""
+        if brain is None:
+            return
+        from researchkit.brains import ingest_into
+
+        emit({"stage": "brain_saving", "message": f"Saving into {brain.parent.name}"})
+        try:
+            ingest_into(brain, PROJECTS_DIR / project)
+        except Exception as e:
+            # The research is finished and on disk: a brain that could not
+            # take it is not a failed run.
+            logger.exception("Could not save %s into the brain", project)
+            emit(
+                {
+                    "stage": "brain_failed",
+                    "message": "The research is finished, but saving it into the "
+                    f"brain failed: {' '.join(str(e).split())[:200]}",
+                }
+            )
+
+    runs = RunManager(
+        runs_dir or PROJECTS_DIR / ".runs",
+        _execute,
+        max_active=_MAX_ACTIVE_RUNS,
+        keep_awake=keep_awake,
+    )
+
+    def _run_or_404(run_id: str) -> Run:
+        try:
+            return runs.get(run_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Unknown run id") from None
+
+    def _command(act: Callable[[], Run]) -> dict[str, Any]:
+        """Run one command and answer with the run as it is now."""
+        try:
+            return runs.view(act())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Unknown run id") from None
+        except RunConflict as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        except TooManyRuns as e:
+            raise HTTPException(status_code=429, detail=str(e)) from e
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
@@ -412,48 +442,95 @@ def create_app(service: SocialResearchService | None = None) -> FastAPI:
             )
         if params.providers is not None:
             params.providers = list(dict.fromkeys(params.providers))
-        run_id = uuid.uuid4().hex
-        state = _RunState()
-        _register_run(run_id, state)
-        threading.Thread(
-            target=_execute,
-            args=(state, params),
-            name=f"research-{run_id[:8]}",
-            daemon=True,
-        ).start()
-        return {"run_id": run_id}
+        _brain_path(params.brain)  # an unusable brain is said now, not in 90 minutes
+        saved = params.model_dump(exclude={"request_id"})
+        view = _command(
+            lambda: runs.start(
+                params.topic, saved, brain=params.brain, request_id=params.request_id
+            )
+        )
+        return {"run_id": view["id"]}
+
+    @app.get("/api/research")
+    def list_runs() -> list[dict[str, Any]]:
+        """Every run this server knows: the active ones, then the newest."""
+        return runs.all()
 
     @app.get("/api/research/{run_id}")
-    def run_status(run_id: str) -> RunStatus:
-        state = _get_run(run_id)
-        return RunStatus(status=state.status, project=state.project, error=state.error)
+    def run_status(run_id: str) -> dict[str, Any]:
+        return runs.view(_run_or_404(run_id))
+
+    @app.post("/api/research/{run_id}/pause")
+    def pause_run(run_id: str) -> dict[str, Any]:
+        """Hold after the step in progress; nothing paid for is lost."""
+        return _command(lambda: runs.pause(run_id))
+
+    @app.post("/api/research/{run_id}/stop")
+    def stop_run(run_id: str) -> dict[str, Any]:
+        """Stop now: calls in progress are cut, finished ones are kept."""
+        return _command(lambda: runs.stop(run_id))
+
+    @app.post("/api/research/{run_id}/resume")
+    def resume_run(run_id: str) -> dict[str, Any]:
+        """Go on from the last finished step."""
+        run = _run_or_404(run_id)
+        unfinished = run.brain_error is not None or (
+            run.project is not None and _find_project(run.project).resumable
+        )
+        return _command(lambda: runs.resume(run_id, finished_too=unfinished))
+
+    @app.delete("/api/research/{run_id}", status_code=204)
+    def forget_run(run_id: str) -> None:
+        """Take a finished run off the list (its project stays)."""
+        try:
+            runs.forget(run_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Unknown run id") from None
+        except RunConflict as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+
+    @app.post("/api/projects/{name}/resume", status_code=202)
+    def resume_project(name: str, params: ResumeProjectIn) -> dict[str, str]:
+        """Finish a project no run on the list belongs to: one started in a
+        terminal, or before the server kept its runs."""
+        project = _find_project(name)
+        if not project.resumable:
+            raise HTTPException(status_code=409, detail="This research is finished.")
+        if project.is_running:
+            raise HTTPException(
+                status_code=409, detail="This research is already running."
+            )
+        _brain_path(params.brain)
+        view = _command(
+            lambda: runs.start(
+                project.config.topic, {}, brain=params.brain, project=project.name
+            )
+        )
+        return {"run_id": view["id"]}
 
     @app.get("/api/research/{run_id}/events")
-    def run_events(run_id: str) -> StreamingResponse:
-        state = _get_run(run_id)
+    def run_events(
+        run_id: str, request: Request, after: int = Query(default=0, ge=0)
+    ) -> StreamingResponse:
+        """The run's events, numbered: a reconnecting browser sends the last
+        number it saw (``Last-Event-ID``) and misses nothing."""
+        _run_or_404(run_id)
+        with contextlib.suppress(ValueError):
+            after = max(after, int(request.headers.get("last-event-id") or 0))
 
         def stream() -> Iterator[str]:
-            while True:
-                try:
-                    event = state.events.get(timeout=_SSE_HEARTBEAT_SECONDS)
-                except queue.Empty:
-                    # Reconnect safety: a second/reconnected subscriber finds
-                    # the queue already drained — emit terminal state instead
-                    # of heartbeating forever.
-                    if state.status != "running":
-                        break
+            for item in runs.follow(run_id, after, _SSE_HEARTBEAT_SECONDS):
+                if item is None:
                     yield ": keep-alive\n\n"
                     continue
-                if event is None:
-                    break
+                number, event = item
                 payload = json.dumps(event, default=str)
-                yield f"event: progress\ndata: {payload}\n\n"
-            if state.status == "done":
-                done = json.dumps({"project": state.project})
-                yield f"event: done\ndata: {done}\n\n"
-            else:
-                err = json.dumps({"message": state.error or "run failed"})
-                yield f"event: error\ndata: {err}\n\n"
+                yield f"id: {number}\nevent: progress\ndata: {payload}\n\n"
+            try:
+                view = runs.view(runs.get(run_id))
+            except KeyError:  # taken off the list meanwhile
+                view = {"id": run_id, "status": "stopped"}
+            yield f"event: end\ndata: {json.dumps(view, default=str)}\n\n"
 
         return StreamingResponse(
             stream(),
@@ -687,7 +764,21 @@ def main() -> None:
             "'Authorization: Bearer <token>') or keep RESEARCHKIT_HOST on "
             "127.0.0.1 behind a reverse proxy that handles auth."
         )
-    uvicorn.run(create_app(), host=host, port=port)
+    # Behind a token the names a proxy uses are its business; a local server
+    # answers to its own names only (a rebound DNS name is not one of them).
+    names = frozenset({"localhost", "127.0.0.1", "::1", host})
+    hosts = frozenset() if os.getenv("RESEARCHKIT_AUTH_TOKEN") else names
+    uvicorn.run(
+        create_app(allowed_hosts=hosts, keep_awake=True),
+        host=host,
+        port=port,
+        # An open progress stream must not hold up Ctrl-C.
+        timeout_graceful_shutdown=3,
+    )
+    # The runs are saved as interrupted and their CLIs are gone. What is left
+    # are threads waiting for web answers nobody will read.
+    logging.shutdown()
+    os._exit(0)
 
 
 if __name__ == "__main__":  # pragma: no cover

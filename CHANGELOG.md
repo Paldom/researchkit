@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pause, stop and resume** for a research in the web UI. A pause holds after the
+  step in progress and loses nothing; a stop ends at once and keeps every
+  finished step; a resume goes on from there, also after a failure or a
+  restarted server. API: `POST /api/research/{id}/pause`, `/stop`, `/resume`,
+  `GET /api/research` for every run, `POST /api/projects/{name}/resume` for one
+  started elsewhere.
+- The web UI shows every run at once, finds them after a reload, says which step
+  and which part each is in, which sources failed and why, and what to do about
+  it. A new research can start while others run.
+- `researchkit run <project>` finishes a boosted run: only the parts without a
+  result run. Boosted runs could not be resumed at all.
+- A resume pays for less twice: the finished search and its analysis, each
+  repository's lessons and each of the ledger's ~70 answers are kept as they come.
+- Plugins can take part in a stop: `check_cancelled` and
+  `sleep_unless_cancelled` in `researchkit.plugin_api`.
+
 - `copilot[:<model>]` runs a council or `advise` member on the GitHub Copilot
   CLI, without tools. `advise-max` gains `copilot:gemini-4-neon@medium`.
 
@@ -52,6 +68,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A part of a boosted run gave up when no run slot was free for five minutes, and
+  the report was written without it and did not say so. A part now waits for its
+  turn; one that does fail is named at the top of the report and in
+  `result.json` (`failed_subprojects`); and with no part finished the run fails
+  instead of ending "done".
+- A stopped run carried on: over a hundred fail-open handlers caught the stop, and
+  the run wrote a hollow report and deleted its partial results. Also for the MCP
+  server's `cancel_run`.
+- One project could be run twice at once, from the page and a terminal.
+- The web UI answered every refused start with "Is the backend up?"; it now shows
+  the server's reason. A double click started two runs.
+- The brain used last was preselected for the next research, which sent one into
+  the wrong brain.
+- Another website could send commands to a local server.
 - Clones of cited repositories were left behind (9.6 GB in 138 of them): a clone
   killed at its 45 s limit stayed in `repos/`, unread. Clones now live in a
   temporary folder that is always deleted, and fetch only code and

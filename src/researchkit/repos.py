@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -35,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from researchkit.repo_lessons import repo_page_lines, save_lessons
+from researchkit.repo_lessons import load_lessons, repo_page_lines, save_lessons
 from researchkit.safe_io import carry_context, run_subprocess
 
 logger = logging.getLogger(__name__)
@@ -251,6 +252,23 @@ def _repo_slug(url: str) -> str | None:
     return f"{owner}/{name}"
 
 
+def _git_env() -> dict[str, str]:
+    """The environment without the repository a calling git hook points at.
+
+    Under a hook ``GIT_DIR`` and its kin win over ``-C`` and over the folder
+    git is given: a clone would then work on the caller's own repository.
+    """
+    inherited = {
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_PREFIX",
+    }
+    return {k: v for k, v in os.environ.items() if k not in inherited}
+
+
 def _clone(url: str, dest: Path, timeout_s: float = _CLONE_TIMEOUT_S) -> None:
     """Shallow-clone ``url`` into ``dest``; raises on failure.
 
@@ -276,7 +294,7 @@ def _clone(url: str, dest: Path, timeout_s: float = _CLONE_TIMEOUT_S) -> None:
     ):
         left = max(0.1, deadline - time.monotonic())
         try:
-            proc = run_subprocess([*git, *step], timeout=left)
+            proc = run_subprocess([*git, *step], timeout=left, env=_git_env())
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"clone timed out after {int(timeout_s)}s") from None
         if proc.returncode != 0:
@@ -291,7 +309,7 @@ def _all_paths(root: Path) -> list[Path]:
     if git_dir.is_dir():
         cmd = ["git", f"--git-dir={git_dir}", "ls-tree", "-r", "-z", "--name-only"]
         try:
-            proc = run_subprocess([*cmd, "HEAD"], timeout=30.0)
+            proc = run_subprocess([*cmd, "HEAD"], timeout=30.0, env=_git_env())
         except subprocess.TimeoutExpired:
             proc = None
         if proc is not None and proc.returncode == 0:
@@ -612,12 +630,14 @@ def extract_repos_for_run(
     workers: int = _PIPELINE_WORKERS,
     keep_clones: bool = False,
     study: Study | None = None,
+    reuse: bool = False,
 ) -> list[ClonedRepo]:
     """Clone, read and harvest cited repos concurrently under a hard deadline.
 
     ``study`` reads each clone for its lessons before the clone goes; what
     they return is kept in ``repos/lessons.json`` for the report. Returns the
-    repos most-mentioned first.
+    repos most-mentioned first. ``reuse`` (a resumed run) takes the repos an
+    earlier attempt already read from there instead of reading them again.
 
     Built for the critical path, so the contract is defensive: it never raises,
     never waits much past ``deadline_s`` (a clone is killed at the deadline;
@@ -636,7 +656,21 @@ def extract_repos_for_run(
     root.mkdir(parents=True, exist_ok=True)
     done: list[ClonedRepo] = []
     done_lock = threading.Lock()
+    if reuse and study is not None:
+        done = [r for r in _studied_before(project_path) if r.url in urls]
 
+    def keep_lessons() -> None:
+        # After every repo: a run stopped half-way keeps what it has read.
+        rows = [
+            {"slug": r.slug, "url": r.url, **r.study}
+            for r in sorted(done, key=lambda r: urls.index(r.url))
+            if r.study
+        ]
+        save_lessons(project_path, rows)
+
+    if study is not None:
+        keep_lessons()  # what is reused, or nothing left of an older run
+    known = {r.url for r in done}
     deadline_at = time.monotonic() + max(0.0, deadline_s)
 
     def one(url: str) -> None:
@@ -655,17 +689,17 @@ def extract_repos_for_run(
         entry = _extract_single(root, url, min(per_repo_s, left), keep_clones, reader)
         with done_lock:
             done.append(entry)
+            if study is not None:
+                keep_lessons()
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
-        for url in urls:
-            executor.submit(carry_context(one), url)
+        jobs = [
+            executor.submit(carry_context(one), url) for url in urls if url not in known
+        ]
+    for job in jobs:
+        job.result()  # a repo never raises; a stopped run does
 
     finished = sorted(done, key=lambda r: urls.index(r.url))
-    if study is not None:
-        save_lessons(
-            project_path,
-            [{"slug": r.slug, "url": r.url, **r.study} for r in finished if r.study],
-        )
     if len(finished) < len(urls):
         logger.warning(
             "repo extraction: %d/%d finished within %.0fs — the report proceeds "
@@ -676,6 +710,25 @@ def extract_repos_for_run(
             extra={"stage": "repos_partial"},
         )
     return finished
+
+
+def _studied_before(project_path: Path) -> list[ClonedRepo]:
+    """The repos an earlier attempt at this run read, from their saved pages."""
+    out = []
+    for row in load_lessons(project_path):
+        page = f"{row['slug'].replace('/', '-')}.md"
+        if (project_path / "repos" / page).is_file():
+            study = {key: row[key] for key in ("what", "how", "lessons")}
+            out.append(
+                ClonedRepo(
+                    slug=row["slug"],
+                    url=row["url"],
+                    study=study,
+                    extract_file=page,
+                    deleted=True,
+                )
+            )
+    return out
 
 
 def _extract_single(

@@ -33,7 +33,12 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from researchkit.project import Project
-from researchkit.safe_io import atomic_write_text, safe_fetch
+from researchkit.safe_io import (
+    atomic_write_text,
+    carry_context,
+    check_cancelled,
+    safe_fetch,
+)
 from researchkit.urls import canonical_url, host_of, strip_tracking
 from researchkit.utils import slugify
 
@@ -933,6 +938,7 @@ def download_materials(
     def _fetch_guarded(job: tuple[SourceRef, MaterialEntry, Path, str]) -> None:
         # One page must never cost the archive: without the manifest the run
         # has no evidence at all, whatever the other pages hold.
+        check_cancelled()
         try:
             _fetch_one(job)
         except Exception as e:
@@ -940,7 +946,7 @@ def download_materials(
             logger.warning("materials: %s failed: %s", job[0].url, e)
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for _ in pool.map(_fetch_guarded, pending):
+        for _ in pool.map(carry_context(_fetch_guarded), pending):
             pass
 
     fetched = sum(1 for e in entries if e.status == "fetched")

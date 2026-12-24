@@ -18,6 +18,14 @@ from researchkit.project import Project, ProjectConfig  # noqa: E402
 from researchkit.server.app import create_app  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _own_projects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The server keeps its runs beside the projects: never in this checkout's.
+    import researchkit.server.app as app_module
+
+    monkeypatch.setattr(app_module, "PROJECTS_DIR", tmp_path / "projects")
+
+
 class FakeConfigManager:
     def __init__(self) -> None:
         self.active = "default"
@@ -146,7 +154,7 @@ def test_research_run_and_sse_stream(tmp_path: Path) -> None:
         body = "".join(stream.iter_text())
     assert "event: progress" in body
     assert '"provider_start"' in body
-    assert "event: done" in body
+    assert "event: end" in body
     assert "20260705_researchkit" in body
 
 
@@ -154,12 +162,12 @@ def test_research_failure_reports_error(tmp_path: Path) -> None:
     client = TestClient(create_app(FakeService(tmp_path, fail=True)))  # type: ignore[arg-type]
     run_id = client.post("/api/research", json={"topic": "ai agents"}).json()["run_id"]
     status = _wait_done(client, run_id)
-    assert status["status"] == "error"
-    assert "boom" in status["error"]
+    assert status["status"] == "failed" and status["resumable"]
+    assert status["error"] == {"kind": "error", "message": "boom"}
 
     with client.stream("GET", f"/api/research/{run_id}/events") as stream:
         body = "".join(stream.iter_text())
-    assert "event: error" in body
+    assert "event: end" in body and '"status": "failed"' in body
 
 
 def test_validation_rejects_unknown_provider_and_source(tmp_path: Path) -> None:
@@ -204,7 +212,7 @@ def test_projects_listing_and_report(tmp_path: Path, monkeypatch: Any) -> None:
 
 
 def test_reconnect_after_completion_gets_terminal_event(tmp_path: Path) -> None:
-    """A second SSE subscriber (drained queue) must not hang on keep-alives."""
+    """A second subscriber gets the whole run again, and its end."""
     import researchkit.server.app as app_module
 
     client = TestClient(create_app(FakeService(tmp_path)))  # type: ignore[arg-type]
@@ -221,11 +229,23 @@ def test_reconnect_after_completion_gets_terminal_event(tmp_path: Path) -> None:
             body = "".join(second.iter_text())
     finally:
         app_module._SSE_HEARTBEAT_SECONDS = original
-    assert "event: done" in body
+    assert "event: end" in body and "provider_start" in body
+    # A reconnecting browser says what it saw last and gets the rest.
+    with client.stream(
+        "GET", f"/api/research/{run_id}/events", headers={"Last-Event-ID": "1"}
+    ) as third:
+        body = "".join(third.iter_text())
+    assert "provider_start" not in body and "id: 2\n" in body
 
 
-def test_active_run_cap_returns_429(tmp_path: Path) -> None:
+def test_active_run_cap_returns_429(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import threading as _threading
+
+    import researchkit.server.app as app_module
+
+    monkeypatch.setattr(app_module, "_MAX_ACTIVE_RUNS", 4)
 
     release = _threading.Event()
 
@@ -242,7 +262,7 @@ def test_active_run_cap_returns_429(tmp_path: Path) -> None:
                 == 202
             )
         resp = client.post("/api/research", json={"topic": "ai agents"})
-        assert resp.status_code == 429
+        assert resp.status_code == 429 and "4 runs are active" in resp.json()["detail"]
     finally:
         release.set()
 
@@ -489,7 +509,12 @@ def test_a_brain_that_cannot_take_a_boosted_run_does_not_fail_the_run(
     assert _wait_done(client, run_id)["status"] == "done"
     with client.stream("GET", f"/api/research/{run_id}/events") as stream:
         body = "".join(stream.iter_text())
-    assert "brain_failed" in body and "event: done" in body
+    assert "brain_failed" in body and '"status": "done"' in body
+    # The page offers to save it again; the research is not repeated.
+    assert (
+        "the disk is full"
+        in client.get(f"/api/research/{run_id}").json()["brain_error"]
+    )
 
 
 def test_shared_brain_endpoints(

@@ -35,7 +35,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -52,10 +54,13 @@ logger = logging.getLogger(__name__)
 
 
 # --- Cancellation scopes ------------------------------------------------------
-# A background run (an MCP explore) sets a scope; every CLI it starts, on any
-# thread that carries its context, registers under it. cancel_scope() kills
-# those process groups and refuses new ones, so a cancelled run stops
-# spending instead of finishing its remaining 30-minute calls.
+# A background run (web UI, MCP explore) sets a scope; every CLI it starts, on
+# any thread that carries its context, registers under it.
+#
+# Stop: cancel_scope() kills those process groups and refuses new ones, so a
+# stopped run stops spending instead of finishing its remaining 30-minute calls.
+# Pause: pause_scope() lets the step in progress finish; the run ends at its
+# next safe_point(), where everything it has paid for is on disk.
 
 _scope: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "cancel_scope", default=None
@@ -63,11 +68,23 @@ _scope: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 _scope_lock = threading.Lock()
 _live: dict[str, set[subprocess.Popen[str]]] = {}
 _cancelled: set[str] = set()
+_paused: set[str] = set()
 _T = TypeVar("_T")
 
 
-class RunCancelled(RuntimeError):
-    """The run this call belongs to was cancelled; no CLI was started."""
+class RunCancelled(BaseException):
+    """The run this call belongs to was stopped.
+
+    A ``BaseException`` like ``KeyboardInterrupt``, on purpose. The pipeline is
+    fail-open: over a hundred ``except Exception`` blocks turn a failed call
+    into a smaller result. A stopped run caught by one of them went on, wrote a
+    hollow report as if it had finished, and deleted the partial results a
+    resume needs. This unwinds through all of them.
+    """
+
+
+class RunPaused(RunCancelled):
+    """The run was paused and has reached a point it can continue from."""
 
 
 def set_cancel_scope(scope: str | None) -> None:
@@ -83,6 +100,79 @@ def cancel_scope(scope: str) -> int:
     for proc in procs:
         _kill_process_group(proc)
     return len(procs)
+
+
+def pause_scope(scope: str) -> None:
+    """End ``scope`` at its next :func:`safe_point`; calls in progress finish."""
+    with _scope_lock:
+        _paused.add(scope)
+
+
+def release_scope(scope: str) -> None:
+    """Forget a finished scope (a resumed run gets a scope of its own)."""
+    with _scope_lock:
+        _cancelled.discard(scope)
+        _paused.discard(scope)
+        _live.pop(scope, None)
+
+
+def live_calls(scope: str) -> list[str]:
+    """The CLIs ``scope`` is waiting for right now, by program name."""
+    with _scope_lock:
+        procs = list(_live.get(scope, ()))
+    return sorted(
+        os.path.basename(p.args[0] if isinstance(p.args, list) else str(p.args))
+        for p in procs
+    )
+
+
+class StoppableExecutor(ThreadPoolExecutor):
+    """A pool a stopped run does not wait for.
+
+    ``asyncio.run`` joins its worker threads before it returns, however long
+    they take: a stop would last as long as the slowest web request or browser
+    session still open. Nothing reads what those threads bring back.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(thread_name_prefix="run")
+        self._run_scope = _scope.get()
+
+    def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+        if self._run_scope is not None and self._run_scope in _cancelled:
+            wait, cancel_futures = False, True
+        super().shutdown(wait=wait, cancel_futures=cancel_futures)
+
+
+def check_cancelled() -> None:
+    """Raise :class:`RunCancelled` when the current run was stopped.
+
+    For loops that wait or work without starting a CLI: retries, page
+    downloads, a browser session. Cheap enough to call per item.
+    """
+    scope = _scope.get()
+    if scope is not None and scope in _cancelled:
+        raise RunCancelled(f"run {scope} was stopped")
+
+
+def safe_point() -> None:
+    """A place between two steps where the run may be stopped or paused.
+
+    Only where the results so far are on disk: a paused run ends here and a
+    resume starts from here.
+    """
+    check_cancelled()
+    scope = _scope.get()
+    if scope is not None and scope in _paused:
+        raise RunPaused(f"run {scope} was paused")
+
+
+def sleep_unless_cancelled(seconds: float) -> None:
+    """``time.sleep`` that a stop interrupts within half a second."""
+    deadline = time.monotonic() + seconds
+    while (left := deadline - time.monotonic()) > 0:
+        check_cancelled()
+        time.sleep(min(left, 0.5))
 
 
 def carry_context(fn: Callable[..., _T]) -> Callable[..., _T]:
@@ -180,6 +270,47 @@ def run_subprocess(
     if scope is not None and scope in _cancelled:
         raise RunCancelled(f"run {scope} was cancelled")
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
+# ---------------------------------------------------------------------------
+# Locks held for as long as a process (or a block) lives
+# ---------------------------------------------------------------------------
+
+
+class FileLock:
+    """A held lock; closing it (or dying) releases it."""
+
+    def __init__(self, fd: int) -> None:
+        self.fd = fd
+
+    def close(self) -> None:
+        if self.fd >= 0:
+            os.close(self.fd)
+            self.fd = -1
+
+    def __del__(self) -> None:
+        self.close()
+
+
+def try_lock(path: Path) -> FileLock | None:
+    """An exclusive lock on ``path``, or None when somebody else holds it.
+
+    The OS releases it when the holder closes it or dies, so it says who is
+    alive where a saved pid only says who was: pids are reused. Without
+    ``fcntl`` (Windows) the lock is granted to everyone.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+    try:
+        import fcntl
+    except ImportError:
+        return lock
+    try:
+        fcntl.flock(lock.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    return lock
 
 
 # ---------------------------------------------------------------------------

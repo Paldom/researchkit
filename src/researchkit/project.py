@@ -15,6 +15,8 @@ import json
 import logging
 import os
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -24,6 +26,7 @@ from researchkit.safe_io import (
     atomic_write_text,
     safe_join_within,
     safe_unlink_within,
+    try_lock,
 )
 from researchkit.utils import slugify
 
@@ -39,6 +42,8 @@ USER_SOURCES_DIRNAME = "user_sources"
 # writes the opus-authored cross-cutting synthesis to SUPER_SUMMARY_FILENAME.
 SUBPROJECTS_DIRNAME = "subprojects"
 PARTIAL_DIRNAME = "partial"
+LOCK_FILENAME = "run.lock"  # held (flock) while a run works on the project
+COUNCIL_FILENAME = "council.json"  # boosted runs: written at the fan-out
 SUPER_SUMMARY_FILENAME = "super_summary.md"
 # Handoff artifacts written next to the report once the research is in:
 # a publication-ready article, a single-file Agent Skill (skillskit layout,
@@ -233,6 +238,10 @@ def stamp_origin(config: ProjectConfig) -> None:
         config.origin_pid = os.getpid()
 
 
+class ProjectBusyError(RuntimeError):
+    """The project is being run already, here or in another process."""
+
+
 @dataclass
 class Project:
     """A research project with its folder and configuration."""
@@ -329,6 +338,37 @@ class Project:
                 logger.warning(f"Ignoring unreadable partial {path}: {e}")
         return out
 
+    @property
+    def _collected_path(self) -> Path:
+        # A folder down: load_partials reads every *.json beside the providers.
+        return self.partial_dir / "steps" / "collected.json"
+
+    def save_collected(self, payload: dict[str, Any]) -> None:
+        """Checkpoint after collecting: every answer, site result and the
+        cross-source analysis, so a resume goes straight to the archive."""
+        self._collected_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(self._collected_path, json.dumps(payload))
+
+    def load_collected(self) -> dict[str, Any] | None:
+        """The checkpoint. A model pin changed since does not void it: the
+        search it holds is finished and paid for."""
+        try:
+            data = json.loads(self._collected_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) and "provider_results" in data else None
+
+    def save_council(self, council: dict[str, Any]) -> None:
+        """Keep the council's decision from the moment the run fans out."""
+        atomic_write_text(self.path / COUNCIL_FILENAME, json.dumps(council, indent=2))
+
+    def load_council(self) -> dict[str, Any]:
+        try:
+            data = json.loads((self.path / COUNCIL_FILENAME).read_text("utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
     def clear_partials(self) -> None:
         """Drop the partial directory once the finished results supersede it."""
         shutil.rmtree(self.partial_dir, ignore_errors=True)
@@ -379,7 +419,50 @@ class Project:
             "has_article": self.article_path.is_file(),
             "has_skill": self.skill_path.is_file(),
             "has_brain": (self.brain_dir / "index.md").is_file(),
+            "resumable": (resumable := self.resumable),
+            "missing_parts": len(self.missing_parts),
+            "is_running": resumable and self.is_running,
         }
+
+    @contextmanager
+    def exclusive(self) -> Iterator[None]:
+        """Hold this project for one run. Two at once, from the web page and a
+        terminal say, would pay twice and overwrite each other."""
+        lock = try_lock(self.path / LOCK_FILENAME)
+        if lock is None:
+            raise ProjectBusyError(f"{self.name} is already running")
+        try:
+            yield
+        finally:
+            lock.close()
+
+    @property
+    def is_running(self) -> bool:
+        """True while a run holds this project, in any process."""
+        if not (self.path / LOCK_FILENAME).is_file():
+            return False
+        lock = try_lock(self.path / LOCK_FILENAME)
+        if lock is None:
+            return True
+        lock.close()
+        return False
+
+    @property
+    def missing_parts(self) -> list[Path]:
+        """The folders of a boosted run's sub-projects that have no result."""
+        if not self.subprojects_dir.is_dir():
+            return []
+        return [
+            folder
+            for folder in sorted(self.subprojects_dir.iterdir())
+            if (folder / CONFIG_FILENAME).is_file()
+            and not (folder / RESULT_FILENAME).is_file()
+        ]
+
+    @property
+    def resumable(self) -> bool:
+        """True when a run left work undone: no result, or parts without one."""
+        return not self.has_results or bool(self.missing_parts)
 
     @property
     def has_results(self) -> bool:

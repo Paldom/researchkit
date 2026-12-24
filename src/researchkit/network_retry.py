@@ -39,6 +39,8 @@ from tenacity import (
     wait_random,
 )
 
+from researchkit.safe_io import check_cancelled, sleep_unless_cancelled
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -211,9 +213,12 @@ def _log_before_sleep(
     return _before_sleep
 
 
-def _build_retry_kwargs(label: str, provider: str | None) -> dict[str, Any]:
+def _build_retry_kwargs(
+    label: str, provider: str | None, sleep: Callable[[float], Any]
+) -> dict[str, Any]:
     """Common kwargs for both sync ``Retrying`` and ``AsyncRetrying``."""
     return {
+        "sleep": sleep,
         "stop": stop_after_attempt(DEFAULT_MAX_ATTEMPTS)
         | stop_after_delay(DEFAULT_MAX_DELAY_SECONDS),
         "wait": wait_exponential(
@@ -241,7 +246,10 @@ def with_network_retry(
             label="github.search_repos", provider="github",
         )
     """
-    for attempt in Retrying(**_build_retry_kwargs(label, provider)):
+    for attempt in Retrying(
+        **_build_retry_kwargs(label, provider, sleep_unless_cancelled)
+    ):
+        check_cancelled()  # a stopped run starts no request, first or retried
         with attempt:
             return fn(*args, **kwargs)
     raise RuntimeError(
@@ -264,7 +272,10 @@ async def with_network_retry_async(
             return await client.fetch(...)
         result = await with_network_retry_async(_call, label="xyz", provider="x")
     """
-    async for attempt in AsyncRetrying(**_build_retry_kwargs(label, provider)):
+    async for attempt in AsyncRetrying(
+        **_build_retry_kwargs(label, provider, asyncio.sleep)
+    ):
+        check_cancelled()
         with attempt:
             return await coro_factory()
     raise RuntimeError(
@@ -315,8 +326,3 @@ __all__ = [
     "with_network_retry",
     "with_network_retry_async",
 ]
-
-
-# `asyncio` is referenced lazily by tenacity AsyncRetrying internals; keep the
-# import alive so tools like ruff don't strip it.
-_ = asyncio

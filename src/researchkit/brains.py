@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from researchkit.safe_io import sleep_unless_cancelled
+
 BRAINS_DIR_ENV = "RESEARCHKIT_BRAINS_DIR"
 _NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _INGEST_WAIT_S = 600.0  # another process ingesting: wait this long at most
@@ -262,7 +264,7 @@ def ingest_into(brain: Path, project_dir: Path) -> dict[str, Any]:
             except bk.WriterBusyError:
                 if time.monotonic() + delay > deadline:
                     raise
-                time.sleep(delay)
+                sleep_unless_cancelled(delay)
                 delay = min(delay * 2, 30.0)
     outcome: dict[str, Any] = {
         "project": project_dir.name,

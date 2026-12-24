@@ -22,6 +22,7 @@ const projects: Project[] = [
     providers: ['openai', 'gemini'],
     created_at: '2026-07-01T10:00:00',
     has_report: false,
+    resumable: true,
     origin: 'explore',
     origin_pid: 5150,
   },
@@ -35,10 +36,13 @@ describe('ProjectList', () => {
     expect(buttons[1]?.textContent).toContain('older topic')
   })
 
-  it('marks projects without a report', () => {
-    render(<ProjectList projects={projects} selected={null} onSelect={() => undefined} />)
-    // only new_project (3 days) lacks a report
-    expect(screen.getByText(/no report/).textContent).toContain('3d')
+  it('marks projects that were never finished, and parts that are missing', () => {
+    const partial = { ...projects[0], resumable: true, missing_parts: 2 }
+    render(
+      <ProjectList projects={[partial, projects[1]]} selected={null} onSelect={() => undefined} />,
+    )
+    expect(screen.getByText(/not finished/).textContent).toContain('3d')
+    expect(screen.getByText(/2 parts missing/).textContent).toContain('7d')
   })
 
   it('calls onSelect with the project name on click', () => {
@@ -57,10 +61,10 @@ describe('ProjectList', () => {
     expect(screen.getByText('newer topic')).toBeTruthy()
   })
 
-  it('filters by output so runs that produced nothing can be found', () => {
+  it('filters by output so runs that stopped half-way can be found', () => {
     render(<ProjectList projects={projects} selected={null} onSelect={() => undefined} />)
     fireEvent.change(screen.getByLabelText('Filter by output'), {
-      target: { value: 'no-report' },
+      target: { value: 'unfinished' },
     })
     expect(screen.getByText('newer topic')).toBeTruthy()
     expect(screen.queryByText('older topic')).toBeNull()

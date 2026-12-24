@@ -149,7 +149,7 @@ contract: [docs/research-pack.md](docs/research-pack.md).
 | `researchkit explore "topic"`                         | Boosted research on subscription CLIs only                    |
 | `researchkit advise "question"` / `council "…"`       | Every harness answers side by side; or one synthesized answer |
 | `researchkit doctor`                                  | Preflight the preset: no tokens spent                         |
-| `researchkit run <project>`                           | Resume or re-run a project                                    |
+| `researchkit run <project>`                           | Resume or re-run a project, or a boosted run's missing parts  |
 | `researchkit materials <project>` / `repos <project>` | Archive sources or read cited repositories after the fact     |
 | `researchkit score <project>` / `verify <project>`    | Grade the report; label each claim against its source         |
 | `researchkit brain create` / `add` / `list`           | Shared brains                                                 |
@@ -212,8 +212,23 @@ cd web && npm install && npm run build && cd ..
 uv run researchkit-server        # http://127.0.0.1:8000, API docs at /api/docs
 ```
 
-Submit a topic and watch each provider live; the **Brain** picker feeds a run
-into a brain. A non-loopback bind is refused without `RESEARCHKIT_AUTH_TOKEN`.
+Start as many researches as you like and leave the page: they run on the server,
+and the page finds them again after a reload.
+
+| Button     | What it does                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| **Pause**  | Finishes the step the run is in, then holds it. Nothing you have paid for is lost         |
+| **Stop**   | Ends it now. Finished steps are kept; the calls in progress are cut and may count as used |
+| **Resume** | Goes on from the last finished step, also after a failure or a restarted server           |
+
+A boosted run names the parts that failed, in the page and at the top of its
+report, and **Run the missing part** runs only those. A failure says what kind it
+is: a login that expired, a quota and when it is back. The **Brain** picker feeds
+a run into a brain; the brain used last is offered first but never preselected.
+
+On a Mac the server holds off idle sleep while a run is active. It takes no
+commands from other websites, and a non-loopback bind is refused without
+`RESEARCHKIT_AUTH_TOKEN`.
 
 ## Subscription-only mode (no API keys)
 
@@ -301,9 +316,15 @@ docs, public surface, every `SKILL.md`), which goes to the run's brain.
 
 ## Resume an interrupted run
 
-Each provider's answer is written to `projects/<run>/partial/` the moment it
-lands, so a killed run keeps what it paid for: `uv run researchkit run <project>`
-resumes from it, and `--no-resume` re-queries every provider.
+A run saves what it has at every step: each provider's answer the moment it
+lands (`projects/<run>/partial/`), the finished search, every page and repository
+it has read, and each answer behind the Landscape. `uv run researchkit run
+<project>` goes on from there, for a boosted run with the parts that have no
+result yet; `--no-resume` starts a single run over. The web page has a **Resume**
+button for the same.
+
+One project is never run twice at once, whether from the page or a terminal. When
+all ten run slots are busy, a part of a boosted run waits for its turn.
 
 ## Build a brain from your research
 

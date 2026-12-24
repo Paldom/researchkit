@@ -1,42 +1,121 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import BrainView from './components/BrainView'
 import { AddToBrain, BrainList } from './components/Brains'
 import OutputTabs from './components/OutputTabs'
-import ProgressFeed from './components/ProgressFeed'
 import ProjectList from './components/ProjectList'
 import ResearchForm from './components/ResearchForm'
+import RunList from './components/RunList'
+import RunView from './components/RunView'
 import {
+  commandRun,
+  errorText,
+  forgetRun,
   getConfig,
   listBrains,
   listProjects,
+  resumeProject,
   startResearch,
   type ConfigResponse,
   type Project,
-  type SharedBrain,
   type ResearchRequest,
+  type SharedBrain,
 } from './lib/api'
-import { subscribeToRun, type RunProgress } from './lib/sse'
+import { useRuns, type Command, type Run } from './lib/runs'
 
 const SIDEBAR_KEY = 'researchkit.sidebar'
+
+// What is open is in the address: a reload, the back button and a second tab
+// all find it again.
+type View = { kind: 'run' | 'project' | 'brain'; name: string } | null
+
+function readView(): View {
+  const [, kind, name] = /^#\/(run|project|brain)\/(.+)$/.exec(window.location.hash) ?? []
+  return kind && name
+    ? { kind: kind as 'run' | 'project' | 'brain', name: decodeURIComponent(name) }
+    : null
+}
+
+const buttonClass =
+  'rounded-lg bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-500 ' +
+  'disabled:cursor-not-allowed disabled:opacity-50'
+
+/** A project whose research stopped half-way, wherever it was started. */
+function Unfinished({
+  project,
+  onContinue,
+}: {
+  project: Project
+  onContinue: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const missing = project.missing_parts ?? 0
+  if (project.is_running) {
+    return <p className="mb-4 text-sm text-neutral-500">This research is running right now.</p>
+  }
+  return (
+    <div
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border
+        border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900
+        dark:bg-amber-950 dark:text-amber-200"
+    >
+      <p className="min-w-0 flex-1 basis-64">
+        {missing > 0
+          ? `This research is not complete: ${missing} of its parts ${missing === 1 ? 'has' : 'have'} no result.`
+          : 'This research was never finished.'}{' '}
+        Continuing keeps what is done.
+      </p>
+      <button
+        type="button"
+        className={buttonClass}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true)
+          void onContinue().finally(() => setBusy(false))
+        }}
+      >
+        Continue
+      </button>
+    </div>
+  )
+}
 
 export default function App() {
   const [config, setConfig] = useState<ConfigResponse | null>(null)
   const [apiDown, setApiDown] = useState(false)
   const [projects, setProjects] = useState<Project[]>([])
-  const [running, setRunning] = useState(false)
-  const [events, setEvents] = useState<RunProgress[]>([])
-  const [runError, setRunError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [view, setView] = useState<View>(readView)
   const [brains, setBrains] = useState<SharedBrain[]>([])
-  const [selectedBrain, setSelectedBrain] = useState<string | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(
     () => localStorage.getItem(SIDEBAR_KEY) !== 'closed',
   )
-  const closeStream = useRef<(() => void) | null>(null)
+  const { runs, error: runsError, refresh: refreshRuns } = useRuns()
+
+  const open = useCallback((next: View) => {
+    window.location.hash = next ? `/${next.kind}/${encodeURIComponent(next.name)}` : ''
+    setView(next)
+    setNotice(null)
+  }, [])
+
+  useEffect(() => {
+    const onHash = () => setView(readView())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  // The tab says how many are still going while you are elsewhere.
+  const active = runs.filter((r) => r.active).length
+  useEffect(() => {
+    document.title = active > 0 ? `(${active}) researchkit` : 'researchkit'
+  }, [active])
 
   // Brains are optional (brainkit may be missing): a failed list is just empty.
   const refreshBrains = useCallback(() => {
     listBrains().then(setBrains, () => setBrains([]))
+  }, [])
+
+  const refreshProjects = useCallback(() => {
+    listProjects().then(setProjects, () => undefined)
   }, [])
 
   const loadInitial = useCallback(async () => {
@@ -45,10 +124,11 @@ export default function App() {
       setConfig(cfg)
       setProjects(projs)
       setApiDown(false)
+      void refreshRuns()
     } catch {
       setApiDown(true)
     }
-  }, [])
+  }, [refreshRuns])
 
   useEffect(() => {
     // Inline promise chain: state is only set from the async callbacks.
@@ -70,10 +150,8 @@ export default function App() {
       },
       () => undefined,
     )
-    const stream = closeStream
     return () => {
       cancelled = true
-      stream.current?.()
     }
   }, [])
 
@@ -84,33 +162,58 @@ export default function App() {
     })
   }
 
-  async function startRun(request: ResearchRequest) {
-    closeStream.current?.()
-    setRunning(true)
-    setEvents([])
-    setRunError(null)
-    setSelected(null)
-    setSelectedBrain(null)
+  /** Start a run; the reason when the server refused it, null when it runs. */
+  async function startRun(request: ResearchRequest): Promise<string | null> {
     try {
       const { run_id } = await startResearch(request)
-      closeStream.current = subscribeToRun(run_id, {
-        onProgress: (event) => setEvents((prev) => [...prev, event]),
-        onDone: (project) => {
-          setRunning(false)
-          setSelected(project)
-          listProjects().then(setProjects, () => undefined)
-          if (request.brain) refreshBrains()
-        },
-        onError: (message) => {
-          setRunning(false)
-          setRunError(message)
-        },
-      })
-    } catch {
-      setRunning(false)
-      setRunError('Failed to start the research run. Is the backend up?')
+      await refreshRuns()
+      open({ kind: 'run', name: run_id })
+      return null
+    } catch (e) {
+      return errorText(e)
     }
   }
+
+  async function sendCommand(run: Run, command: Command): Promise<void> {
+    setNotice(null)
+    try {
+      await commandRun(run.id, command)
+    } catch (e) {
+      setNotice(errorText(e))
+    }
+    await refreshRuns()
+  }
+
+  async function removeRun(run: Run): Promise<void> {
+    try {
+      await forgetRun(run.id)
+      open(null)
+    } catch (e) {
+      setNotice(errorText(e))
+    }
+    await refreshRuns()
+  }
+
+  async function continueProject(name: string): Promise<void> {
+    try {
+      const { run_id } = await resumeProject(name)
+      await refreshRuns()
+      open({ kind: 'run', name: run_id })
+    } catch (e) {
+      setNotice(errorText(e))
+    }
+  }
+
+  function onRunEnd() {
+    void refreshRuns()
+    refreshProjects()
+    refreshBrains()
+  }
+
+  const down = apiDown || runsError !== null
+  const selectedRun = view?.kind === 'run' ? runs.find((r) => r.id === view.name) : undefined
+  const selectedProject =
+    view?.kind === 'project' ? projects.find((p) => p.name === view.name) : undefined
 
   const card =
     'rounded-xl border border-neutral-200 bg-white p-5 shadow-sm ' +
@@ -149,13 +252,14 @@ export default function App() {
         </div>
       </header>
 
-      {apiDown && (
+      {down && (
         <div
           role="alert"
           className="border-b border-red-200 bg-red-50 px-4 py-3 text-center text-sm
             text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
         >
-          Cannot reach the researchkit API.{' '}
+          {runsError ?? 'Cannot reach the researchkit server.'} This page catches up as soon as it
+          answers.{' '}
           <button
             type="button"
             onClick={() => void loadInitial()}
@@ -182,19 +286,13 @@ export default function App() {
             >
               <ProjectList
                 projects={projects}
-                selected={selected}
-                onSelect={(name) => {
-                  setSelected(name)
-                  setSelectedBrain(null)
-                }}
+                selected={view?.kind === 'project' ? view.name : null}
+                onSelect={(name) => open({ kind: 'project', name })}
               />
               <BrainList
                 brains={brains}
-                selected={selectedBrain}
-                onSelect={(name) => {
-                  setSelectedBrain(name)
-                  setSelected(null)
-                }}
+                selected={view?.kind === 'brain' ? view.name : null}
+                onSelect={(name) => open({ kind: 'brain', name })}
                 onChanged={refreshBrains}
               />
             </aside>
@@ -204,50 +302,75 @@ export default function App() {
         <main className="min-w-0 flex-1 px-4 py-6">
           {/* centered reading frame */}
           <div className="mx-auto max-w-[980px] space-y-6">
-            {config && (
-              <div className={card}>
-                <ResearchForm
-                  config={config}
-                  running={running}
-                  onSubmit={startRun}
-                  brains={brains.map((b) => b.name)}
-                  onBrainsChanged={refreshBrains}
-                />
-              </div>
-            )}
-
-            {(running || (events.length > 0 && !selected)) && (
-              <div className={card}>
-                <ProgressFeed events={events} running={running} />
-              </div>
-            )}
-
-            {runError && (
-              <div
+            {notice && (
+              <p
                 role="alert"
                 className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700
                   dark:border-red-900 dark:bg-red-950 dark:text-red-300"
               >
-                Run failed: {runError}
+                {notice}
+              </p>
+            )}
+
+            {runs.length > 0 && (
+              <div className={card}>
+                <RunList
+                  runs={runs}
+                  selected={selectedRun?.id ?? null}
+                  onSelect={(id) => open({ kind: 'run', name: id })}
+                  onCommand={sendCommand}
+                />
               </div>
             )}
 
-            {selectedBrain && (
+            {selectedRun && (
               <div className={card}>
-                <h2 className="mb-3 text-lg font-semibold">Brain: {selectedBrain}</h2>
-                <BrainView key={selectedBrain} name={selectedBrain} shared />
+                <RunView
+                  key={selectedRun.id}
+                  run={selectedRun}
+                  onCommand={sendCommand}
+                  onOpenProject={(name) => open({ kind: 'project', name })}
+                  onForget={(run) => void removeRun(run)}
+                  onEnd={onRunEnd}
+                />
               </div>
             )}
 
-            {selected && (
+            {view?.kind === 'brain' && (
               <div className={card}>
+                <h2 className="mb-3 text-lg font-semibold">Brain: {view.name}</h2>
+                <BrainView key={view.name} name={view.name} shared />
+              </div>
+            )}
+
+            {view?.kind === 'project' && (
+              <div className={card}>
+                {selectedProject?.resumable && (
+                  <Unfinished
+                    key={view.name}
+                    project={selectedProject}
+                    onContinue={() => continueProject(view.name)}
+                  />
+                )}
                 <AddToBrain
-                  key={selected}
-                  project={selected}
+                  key={`brain-${view.name}`}
+                  project={view.name}
                   brains={brains}
                   onAdded={refreshBrains}
                 />
-                <OutputTabs name={selected} />
+                <OutputTabs name={view.name} />
+              </div>
+            )}
+
+            {config && (
+              <div className={card}>
+                <ResearchForm
+                  config={config}
+                  onSubmit={startRun}
+                  brains={brains.map((b) => b.name)}
+                  onBrainsChanged={refreshBrains}
+                  activeTopics={runs.filter((r) => r.active).map((r) => r.topic)}
+                />
               </div>
             )}
           </div>

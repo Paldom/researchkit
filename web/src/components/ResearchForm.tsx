@@ -10,6 +10,7 @@ import {
 } from '../lib/api'
 
 const MAX_DAYS = 365
+const MAX_TOPIC_CHARS = 500 // the server's limit
 const DAY_PRESETS = [7, 30, 90, 180, 365]
 
 const SOURCE_TABS = ['Files', 'Links', 'Text'] as const
@@ -57,19 +58,29 @@ const splitLines = (value: string) =>
 
 interface Props {
   config: ConfigResponse
-  running: boolean
-  onSubmit: (request: ResearchRequest) => void
+  // Resolves to the reason when the run could not be started, null when it runs.
+  onSubmit: (request: ResearchRequest) => Promise<string | null>
   // The brains a run can feed: brainkit workspaces and shared brains.
   brains?: string[]
   // Called after a brain was created here, so the rest of the page lists it.
   onBrainsChanged?: () => void
+  // Topics being researched right now: starting one again is probably a slip.
+  activeTopics?: string[]
 }
 
 const NEW_BRAIN = '\u0000new'
 
 const BRAIN_KEY = 'researchkit.brain'
 
-/** The brain chosen last time ('' = none), remembered across visits. */
+/** A fresh id, also on a page served over plain http from another machine. */
+function newRequestId(): string {
+  return typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+/** The brain used last time ('' = none): offered first, never preselected.
+ * A preselected one sent a whole research into the wrong brain. */
 export function rememberedBrain(): string {
   try {
     return localStorage.getItem(BRAIN_KEY) ?? ''
@@ -88,10 +99,10 @@ export function rememberBrain(name: string): void {
 
 export default function ResearchForm({
   config,
-  running,
   onSubmit,
   brains = [],
   onBrainsChanged,
+  activeTopics = [],
 }: Props) {
   const [topic, setTopic] = useState('')
   const [days, setDays] = useState(7)
@@ -102,7 +113,13 @@ export default function ResearchForm({
   const [includeRaw, setIncludeRaw] = useState(true)
   const [siteResearch, setSiteResearch] = useState(true)
   const [sites, setSites] = useState<string[]>(config.default_sites)
-  const [chosenBrain, setChosenBrain] = useState(rememberedBrain)
+  const [chosenBrain, setChosenBrain] = useState('')
+  const [lastBrain, setLastBrain] = useState(rememberedBrain)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  // Kept until the server has answered: pressing again after a lost answer
+  // finds the run that was started instead of starting a second one.
+  const requestId = useRef<string | null>(null)
   // Brains created here, offered at once: the parent's list arrives a moment later.
   const [createdBrains, setCreatedBrains] = useState<string[]>([])
   const [newBrain, setNewBrain] = useState<string | null>(null) // null = not creating
@@ -119,14 +136,12 @@ export default function ResearchForm({
 
   const daysValid = Number.isFinite(days) && days >= 1 && days <= MAX_DAYS
   // Only a brain that still exists is used: a remembered one may be gone.
-  const allBrains = [...brains, ...createdBrains.filter((b) => !brains.includes(b))]
+  const known = [...brains, ...createdBrains.filter((b) => !brains.includes(b))]
+  const allBrains = known.includes(lastBrain)
+    ? [lastBrain, ...known.filter((b) => b !== lastBrain)]
+    : known
   const brainName = allBrains.includes(chosenBrain) ? chosenBrain : ''
   const newBrainValid = newBrain !== null && BRAIN_NAME.test(newBrain.trim())
-
-  function chooseBrain(name: string) {
-    setChosenBrain(name)
-    rememberBrain(name)
-  }
 
   async function handleCreateBrain() {
     if (newBrain === null || !newBrainValid) return
@@ -138,13 +153,14 @@ export default function ResearchForm({
         setCreatedBrains((prev) => [...prev, name])
         onBrainsChanged?.()
       }
-      chooseBrain(name)
+      setChosenBrain(name)
       setNewBrain(null)
     } catch {
       setBrainError('Could not create the brain.')
     }
   }
-  const sourcesDisabled = boost || running
+  const sourcesDisabled = boost || submitting
+  const alreadyRunning = activeTopics.includes(topic.trim())
   const harnessAvailable = config.presets.includes('harness')
   // ponytail: harness overrides are derived, not stored — toggling off restores prior selections.
   const harnessProviders = config.preset_providers?.harness?.length
@@ -203,10 +219,14 @@ export default function ResearchForm({
     setFileError(problems.length > 0 ? problems.join(' ') : null)
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!topic.trim() || effectiveProviders.length === 0 || !daysValid) return
-    onSubmit({
+    if (submitting || !topic.trim() || effectiveProviders.length === 0 || !daysValid) return
+    requestId.current ??= newRequestId()
+    setSubmitting(true)
+    setSubmitError(null)
+    const refused = await onSubmit({
+      request_id: requestId.current,
       topic: topic.trim(),
       days,
       providers: effectiveProviders,
@@ -223,6 +243,22 @@ export default function ResearchForm({
       user_texts: userText.trim() ? [userText.slice(0, MAX_TEXT_CHARS)] : [],
       brain: brainName || null,
     })
+    setSubmitting(false)
+    if (refused !== null) {
+      setSubmitError(refused)
+      return
+    }
+    requestId.current = null
+    if (brainName) {
+      rememberBrain(brainName)
+      setLastBrain(brainName)
+    }
+    // The settings stay for the next one; what made this run what it is goes.
+    setTopic('')
+    setChosenBrain('')
+    setFiles([])
+    setUserUrls('')
+    setUserText('')
   }
 
   const inputClass =
@@ -240,7 +276,8 @@ export default function ResearchForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <h2 className="text-lg font-semibold">New research</h2>
       <div>
         <div className="mb-1 flex items-center justify-between">
           <label htmlFor="topic" className="text-sm font-medium">
@@ -249,7 +286,7 @@ export default function ResearchForm({
           <button
             type="button"
             onClick={() => void handleImprove()}
-            disabled={improving || running || !topic.trim()}
+            disabled={improving || !topic.trim()}
             className={smallButtonClass}
           >
             {improving ? 'Improving…' : 'Improve topic'}
@@ -259,11 +296,17 @@ export default function ResearchForm({
           id="topic"
           required
           rows={3}
+          maxLength={MAX_TOPIC_CHARS}
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           placeholder="e.g. What are people saying about AI agents in production?"
           className={`w-full ${inputClass}`}
         />
+        {topic.length > MAX_TOPIC_CHARS - 100 && (
+          <p className="text-xs text-neutral-500">
+            {topic.length} of {MAX_TOPIC_CHARS} characters
+          </p>
+        )}
       </div>
 
       <div className="flex items-start gap-4">
@@ -328,14 +371,13 @@ export default function ResearchForm({
         <select
           id="brain"
           value={newBrain !== null ? NEW_BRAIN : brainName}
-          disabled={running}
           onChange={(e) => {
             setBrainError(null)
             if (e.target.value === NEW_BRAIN) {
               setNewBrain('')
             } else {
               setNewBrain(null)
-              chooseBrain(e.target.value)
+              setChosenBrain(e.target.value)
             }
           }}
           className={`w-64 ${inputClass}`}
@@ -343,7 +385,7 @@ export default function ResearchForm({
           <option value="">None (keep this run out of every brain)</option>
           {allBrains.map((b) => (
             <option key={b} value={b}>
-              {b}
+              {b === lastBrain ? `${b} (used last)` : b}
             </option>
           ))}
           <option value={NEW_BRAIN}>+ New brain…</option>
@@ -625,10 +667,25 @@ export default function ResearchForm({
         </p>
       )}
 
+      {submitError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700
+            dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+        >
+          Not started: {submitError}
+        </p>
+      )}
+      {alreadyRunning && (
+        <p role="status" className="text-sm text-amber-800 dark:text-amber-300">
+          This topic is being researched right now. Starting it again pays for it twice.
+        </p>
+      )}
+
       <button
         type="submit"
         disabled={
-          running ||
+          submitting ||
           !topic.trim() ||
           effectiveProviders.length === 0 ||
           !daysValid ||
@@ -637,7 +694,11 @@ export default function ResearchForm({
         className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-medium text-white
           hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {running ? 'Researching…' : 'Start research'}
+        {submitting
+          ? 'Starting…'
+          : `${alreadyRunning ? 'Start it again' : 'Start research'}${
+              brainName ? ` and save to ${brainName}` : ''
+            }`}
       </button>
     </form>
   )

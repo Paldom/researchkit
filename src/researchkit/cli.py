@@ -1132,6 +1132,36 @@ def _narrow_to_since_last(project) -> int:
     return window
 
 
+def _resume_boosted_project(args, service: SocialResearchService, project) -> int:
+    """``run`` on a boosted project: finish the parts that have no result."""
+    if not project.resumable:
+        print(
+            "Every part of this research is finished. To rewrite the report: "
+            f"researchkit republish {project.name}",
+            file=sys.stderr,
+        )
+        return 0
+    print(
+        f"Resuming {project.path}: {len(project.missing_parts)} part(s) to go",
+        file=sys.stderr,
+    )
+    try:
+        result = service.resume_boosted(
+            project,
+            progress=_make_boost_progress(args),
+            log_level=args.log_level,
+            materials=getattr(args, "materials", True),
+            materials_limit=getattr(args, "materials_limit", 0) or 0,
+        )
+    except KeyboardInterrupt:
+        print("\nInterrupted by user; run it again to go on", file=sys.stderr)
+        return 130
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    return _finish_boosted(args, result)
+
+
 def cmd_run(args, service: SocialResearchService) -> int:
     """Handle the 'run' command."""
     project = find_project(args.project, args.projects_dir)
@@ -1150,6 +1180,8 @@ def cmd_run(args, service: SocialResearchService) -> int:
             f"previous report archived under history/",
             file=sys.stderr,
         )
+    elif project.subprojects_dir.is_dir():
+        return _resume_boosted_project(args, service, project)
     elif project.has_results:
         print("Warning: Project already has results, overwriting...", file=sys.stderr)
 
@@ -2074,6 +2106,11 @@ def _cmd_instant_boosted(args, service: SocialResearchService, topic: str) -> in
             _print_article_prompt_hint(result.project)
         return handoff_rc
 
+    return _finish_boosted(args, result)
+
+
+def _finish_boosted(args, result) -> int:
+    """Report a boosted run's outcome and hand it to the brain, if any."""
     print(
         f"Decomposed into {len(result.sub_projects)} sub-projects "
         f"({len(result.sub_artifacts)} completed):",
@@ -2081,6 +2118,14 @@ def _cmd_instant_boosted(args, service: SocialResearchService, topic: str) -> in
     )
     for sp in result.sub_projects:
         print(f"  - {sp.config.topic}  [{sp.path}]", file=sys.stderr)
+    for part in getattr(result, "failed", []):
+        print(f"MISSING: {part['topic']}: {part['error']}", file=sys.stderr)
+    if getattr(result, "failed", []):
+        print(
+            "The report says so too. To run only what is missing: "
+            f"researchkit run {result.project.name}",
+            file=sys.stderr,
+        )
 
     # Each sub-project archived its citations in-run; the parent's one brain
     # spans the whole study (brainkit recurses into subprojects/).

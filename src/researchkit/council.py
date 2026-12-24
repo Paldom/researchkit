@@ -87,6 +87,20 @@ class CouncilResult:
     proposals: list[CouncilProposal] = field(default_factory=list)
     boss_synthesized: bool = True  # False if the boss failed and we merged manually
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> CouncilResult:
+        """The decision a boosted run saved when it fanned out."""
+        return cls(
+            improved_topic=str(data.get("improved_topic") or ""),
+            keywords=list(data.get("keywords") or []),
+            decompose=bool(data.get("decompose")),
+            subqueries=list(data.get("subqueries") or []),
+            rationale=str(data.get("rationale") or ""),
+            convergence=str(data.get("convergence") or ""),
+            boss_synthesized=bool(data.get("boss_synthesized", True)),
+            proposals=[CouncilProposal(**p) for p in data.get("proposals") or []],
+        )
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "improved_topic": self.improved_topic,

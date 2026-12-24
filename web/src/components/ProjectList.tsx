@@ -14,7 +14,7 @@ function formatDate(value: string): string {
 
 const ALL = 'all'
 
-type OutputFilter = 'all' | 'report' | 'no-report' | 'materials'
+type OutputFilter = 'all' | 'report' | 'unfinished' | 'materials'
 
 export default function ProjectList({ projects, selected, onSelect }: Props) {
   const [query, setQuery] = useState('')
@@ -34,7 +34,7 @@ export default function ProjectList({ projects, selected, onSelect }: Props) {
       .filter((p) => origin === ALL || (p.origin || 'unknown') === origin)
       .filter((p) => {
         if (output === 'report') return p.has_report
-        if (output === 'no-report') return !p.has_report
+        if (output === 'unfinished') return Boolean(p.resumable)
         if (output === 'materials') return Boolean(p.has_materials)
         return true
       })
@@ -90,7 +90,7 @@ export default function ProjectList({ projects, selected, onSelect }: Props) {
           >
             <option value={ALL}>Any output</option>
             <option value="report">Has report</option>
-            <option value="no-report">No report</option>
+            <option value="unfinished">Not finished</option>
             <option value="materials">Has materials</option>
           </select>
         </div>
@@ -119,8 +119,13 @@ export default function ProjectList({ projects, selected, onSelect }: Props) {
                 >
                   <span className="block truncate font-medium">{p.topic}</span>
                   <span className="block text-xs text-neutral-500">
-                    {formatDate(p.created_at)} · {p.days}d · {p.providers.length} providers
-                    {!p.has_report && ' · no report'}
+                    {formatDate(p.created_at)} · {p.days}d · {p.providers.length}{' '}
+                    {p.providers.length === 1 ? 'provider' : 'providers'}
+                    {p.is_running
+                      ? ' · running'
+                      : p.missing_parts
+                        ? ` · ${p.missing_parts} ${p.missing_parts === 1 ? 'part' : 'parts'} missing`
+                        : p.resumable && ' · not finished'}
                   </span>
                   <span className="block text-xs text-neutral-400">
                     {p.origin || 'unknown'}

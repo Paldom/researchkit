@@ -1,3 +1,5 @@
+import type { Command, Run } from './runs'
+
 export interface HealthResponse {
   status: string
   version: string
@@ -34,6 +36,8 @@ export interface ResearchRequest {
   user_texts: string[]
   // A named shared brain to feed and start from; null = none.
   brain?: string | null
+  // One id per press of the button: sent twice, it starts one run.
+  request_id?: string
 }
 
 export interface ResearchStarted {
@@ -57,6 +61,10 @@ export interface Project {
   has_skill?: boolean
   has_brain?: boolean
   is_subproject?: boolean
+  // Work left to do: no result yet, or parts of a boosted run without one.
+  resumable?: boolean
+  missing_parts?: number
+  is_running?: boolean
 }
 
 export interface LinkSummary {
@@ -91,12 +99,55 @@ export class ApiError extends Error {
   }
 }
 
+/** The server's own words for a refusal: a sentence, or one per bad field. */
+async function refusal(res: Response): Promise<string> {
+  try {
+    const detail = ((await res.json()) as { detail?: unknown }).detail
+    if (typeof detail === 'string' && detail) return detail
+    if (Array.isArray(detail) && detail.length > 0) {
+      return (detail as { loc?: unknown[]; msg?: string }[])
+        .map((d) => `${String(d.loc?.at(-1) ?? 'request')}: ${d.msg ?? 'not valid'}`)
+        .join('; ')
+    }
+  } catch {
+    // Not JSON: a proxy's error page, say.
+  }
+  return `The server answered with an error (${res.status}).`
+}
+
+/** What to tell the person about anything a request threw. */
+export function errorText(e: unknown): string {
+  return e instanceof ApiError
+    ? e.message
+    : 'Cannot reach the researchkit server. Is researchkit-server running?'
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init)
-  if (!res.ok) {
-    throw new ApiError(`${init?.method ?? 'GET'} ${path} failed with ${res.status}`, res.status)
-  }
+  if (!res.ok) throw new ApiError(await refusal(res), res.status)
   return res.json() as Promise<T>
+}
+
+export function listRuns(): Promise<Run[]> {
+  return requestJson('/api/research')
+}
+
+export function commandRun(id: string, command: Command): Promise<Run> {
+  return requestJson(`/api/research/${encodeURIComponent(id)}/${command}`, { method: 'POST' })
+}
+
+export async function forgetRun(id: string): Promise<void> {
+  const res = await fetch(`/api/research/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (!res.ok) throw new ApiError(await refusal(res), res.status)
+}
+
+/** Finish a project that stopped half-way, wherever it was started. */
+export function resumeProject(name: string): Promise<ResearchStarted> {
+  return requestJson(`/api/projects/${encodeURIComponent(name)}/resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
 }
 
 export function getHealth(): Promise<HealthResponse> {

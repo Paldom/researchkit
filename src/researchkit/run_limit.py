@@ -38,6 +38,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from researchkit.safe_io import safe_point, sleep_unless_cancelled
+
 logger = logging.getLogger(__name__)
 
 # Ten concurrent runs is a lot of spending at once and still far below the
@@ -189,11 +191,17 @@ def run_slot(
     topic: str,
     run_id: str = "",
     progress: Callable[[dict[str, Any]], None] | None = None,
+    patient: bool = False,
 ) -> Iterator[None]:
     """Hold one of the concurrent-run slots for the duration of the block.
 
     Waits for a slot when the pool is full, and raises
-    :class:`TooManyConcurrentRuns` if none frees up in time. The slot is always
+    :class:`TooManyConcurrentRuns` if none frees up in time. ``patient`` waits
+    for as long as it takes, for runs somebody can see waiting and stop: a part
+    of a boosted run, a run started in the web UI. (On 2026-12-24 eight parts of
+    three boosted runs gave up after five minutes behind ten busy slots: two
+    runs ended empty, the third wrote its report without two of its three
+    parts and did not say so.) The slot is always
     released — including on Ctrl-C, a provider blowing up, or a SIGTERM that
     Python turns into an exception — because a leaked slot shrinks the pool for
     every later run.
@@ -239,14 +247,15 @@ def run_slot(
                         "active": len(held),
                     }
                 )
-        if time.monotonic() >= deadline:
+        if not patient and time.monotonic() >= deadline:
             raise TooManyConcurrentRuns(
                 f"{limit} researchkit runs are already collecting from providers "
                 f"and none finished within the wait budget. Raise {_ENV_MAX}, "
                 f"lengthen {_ENV_WAIT}, or check for runaway runs: "
                 f"researchkit runs"
             )
-        time.sleep(_POLL_S)
+        safe_point()  # waiting costs nothing to give up
+        sleep_unless_cancelled(_POLL_S)
 
     try:
         in_use = len(active_runs())

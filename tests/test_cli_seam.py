@@ -252,3 +252,43 @@ class TestInstantParserFlags:
         )
         assert args.materials and args.materials_limit == 0
         assert args.ingest == "/tmp/brain"
+
+
+def test_run_finishes_a_boosted_project_and_says_what_is_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+    from types import SimpleNamespace
+
+    from researchkit.project import ProjectConfig, create_project, create_subproject
+
+    parent = create_project(ProjectConfig(topic="big"), tmp_path)
+    sub = create_subproject(parent, ProjectConfig(topic="one", parent_topic="big"), 1)
+    resumed: list[str] = []
+
+    class Service:
+        def resume_boosted(self, project: Any, **kw: Any) -> Any:
+            resumed.append(project.name)
+            return SimpleNamespace(
+                project=project,
+                sub_projects=[sub],
+                sub_artifacts=[],
+                super_summary_markdown="# Big",
+                failed=[{"name": sub.name, "topic": "one", "error": "no quota"}],
+            )
+
+    args = argparse.Namespace(
+        project=str(parent.path),
+        projects_dir=tmp_path,
+        verbose=False,
+        log_level="INFO",
+    )
+    assert cli.cmd_run(args, Service()) == 0  # type: ignore[arg-type]
+    err = capsys.readouterr().err
+    assert resumed == [parent.name] and "1 part(s) to go" in err
+    assert "MISSING: one: no quota" in err and f"researchkit run {parent.name}" in err
+
+    sub.save_results({"topic": "one"}, "# One")
+    parent.save_results({"topic": "big"}, "# Big")
+    assert cli.cmd_run(args, Service()) == 0  # type: ignore[arg-type]
+    assert len(resumed) == 1 and "republish" in capsys.readouterr().err

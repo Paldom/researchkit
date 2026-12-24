@@ -47,7 +47,7 @@ from researchkit.repo_lessons import (
 )
 from researchkit.repos import Study
 from researchkit.run_limit import run_slot
-from researchkit.safe_io import atomic_write_text
+from researchkit.safe_io import atomic_write_text, carry_context, safe_point
 from researchkit.system_config import EffectiveModels, SystemConfigManager
 from researchkit.utils import slugify
 
@@ -124,6 +124,8 @@ class BoostedArtifacts:
     sub_projects: list[Project] = field(default_factory=list)
     sub_artifacts: list[ResearchArtifacts] = field(default_factory=list)
     super_summary_markdown: str | None = None
+    # Parts without a result: {"name", "topic", "error"}.
+    failed: list[dict[str, str]] = field(default_factory=list)
     # Populated when NOT decomposed (a single improved run):
     single_artifacts: ResearchArtifacts | None = None
 
@@ -174,6 +176,15 @@ def _before_references(markdown: str, section: str) -> str:
     if not m:
         return f"{markdown.rstrip()}\n\n{section}\n"
     return f"{markdown[: m.start()]}{section}\n\n{markdown[m.start() :]}"
+
+
+def _missing_parts_note(failed: list[dict[str, str]]) -> str:
+    """The first thing a reader of an incomplete boosted report must know."""
+    topics = "\n".join(f"> - {f['topic']}" for f in failed)
+    return (
+        "> **Incomplete.** These parts of the research did not finish, so "
+        f"nothing below covers them:\n>\n{topics}"
+    )
 
 
 def _super_summary_unavailable_report(reason: str | None) -> str:
@@ -378,6 +389,7 @@ class SocialResearchService:
         *,
         keep_clones: bool = False,
         study: Study | None = None,
+        reuse: bool = False,
     ) -> list[str]:
         """Read the repos this run cited; return compact cards for the prompt.
 
@@ -414,6 +426,7 @@ class SocialResearchService:
                 deadline_s=_STUDY_DEADLINE_S if study else _PIPELINE_DEADLINE_S,
                 keep_clones=keep_clones,
                 study=study,
+                reuse=reuse,
             )
         except Exception as e:  # defence in depth; the helper already swallows
             logger.warning("repo enrichment failed outright: %s", e)
@@ -468,6 +481,9 @@ class SocialResearchService:
         repos_enabled: bool = True,
         repo_dir: Path | None = None,
         repo_keep_clones: bool = False,
+        collected: dict[str, Any] | None = None,
+        collected_sink: Callable[[dict[str, Any]], None] | None = None,
+        patient: bool = False,
     ) -> ResearchArtifacts:
         """
         Run a complete research workflow.
@@ -489,6 +505,10 @@ class SocialResearchService:
             repo_dir: Project directory to write ``repos/`` into. Without one
                 there is nowhere to keep the extracts, so the step is skipped.
             repo_keep_clones: Keep the cloned source trees on disk.
+            collected: What an interrupted run had collected (its bundle, as
+                saved by ``collected_sink``): no provider is queried again.
+            collected_sink: Called once with the bundle when collecting is done.
+            patient: Wait for a free run slot as long as it takes.
 
         Returns:
             ResearchArtifacts containing the bundle, formatted reports, paths, and run_id
@@ -528,7 +548,7 @@ class SocialResearchService:
             run_context_note_scope(req.run_context_note),
             # Held for the whole run: every frontend reaches providers through
             # here, so this is the one place a machine-wide ceiling can hold.
-            run_slot(topic=req.topic, run_id=run_id, progress=emit),
+            run_slot(topic=req.topic, run_id=run_id, progress=emit, patient=patient),
         ):
             # The sibling-awareness note is scoped to this run (and reset on
             # exit) so it can't leak into a later run on the same thread.
@@ -555,33 +575,46 @@ class SocialResearchService:
                         {"stage": "claude_cli_auth_error", "message": auth_problem}
                     )
 
-            aggregator = InsightAggregator(
-                sources=set(req.sources),
-                effective_models=effective_models,
-                site_research_enabled=req.site_research_enabled,
-                site_research_sites=list(req.site_research_sites),
-                partial_sink=partial_sink,
-                preloaded_results=preloaded_results,
-            )
+            if collected is not None:
+                bundle = InsightBundle.from_dict(collected)
+                emit(
+                    {
+                        "stage": "collected_reused",
+                        "message": "Continuing from the finished search; "
+                        "no source is asked again",
+                    }
+                )
+            else:
+                aggregator = InsightAggregator(
+                    sources=set(req.sources),
+                    effective_models=effective_models,
+                    site_research_enabled=req.site_research_enabled,
+                    site_research_sites=list(req.site_research_sites),
+                    partial_sink=partial_sink,
+                    preloaded_results=preloaded_results,
+                )
 
-            emit(
-                {
-                    "stage": "collecting",
-                    "message": f"Collecting from providers: {', '.join(req.providers)}",
-                    "providers": list(req.providers),
-                }
-            )
+                emit(
+                    {
+                        "stage": "collecting",
+                        "message": f"Collecting from providers: {', '.join(req.providers)}",
+                        "providers": list(req.providers),
+                    }
+                )
 
-            bundle = aggregator.collect_and_summarize_sync(
-                topic=req.topic,
-                days=req.days,
-                providers=req.providers,
-                keywords=list(req.keywords),
-                progress=emit,
-                user_url_sources=list(req.user_url_sources),
-                user_file_sources=list(req.user_file_sources),
-                user_sources_dir=req.user_sources_dir,
-            )
+                bundle = aggregator.collect_and_summarize_sync(
+                    topic=req.topic,
+                    days=req.days,
+                    providers=req.providers,
+                    keywords=list(req.keywords),
+                    progress=emit,
+                    user_url_sources=list(req.user_url_sources),
+                    user_file_sources=list(req.user_file_sources),
+                    user_sources_dir=req.user_sources_dir,
+                )
+                if collected_sink is not None:
+                    collected_sink(bundle.to_dict())
+            safe_point()
 
             # --- Repository enrichment -------------------------------------
             # Between collection and final analysis: the providers' findings
@@ -606,6 +639,7 @@ class SocialResearchService:
                     emit,
                     keep_clones=repo_keep_clones,
                     study=repo_study(req.topic, effective_models),
+                    reuse=collected is not None,
                 )
 
             # --- Archive first (PLAN 2.4) ------------------------------------
@@ -651,6 +685,7 @@ class SocialResearchService:
                     from researchkit.materials import record_repo_extracts
 
                     record_repo_extracts(repo_dir, bundle.repo_extracts)
+            safe_point()
 
             # --- Publication (PLAN 2.4-2.11) ---------------------------------
             written: dict[str, str | None] = {}
@@ -832,6 +867,7 @@ class SocialResearchService:
         materials_limit: int = 0,
         brain: Path | None = None,
         own_brain: bool = True,
+        patient: bool = False,
     ) -> ResearchArtifacts:
         """
         Run research for an existing project and save results to the project folder.
@@ -856,15 +892,47 @@ class SocialResearchService:
             own_brain: Build ``<project>/brain/``. A boosted run passes False
                 for its sub-projects and builds one brain on the parent,
                 which ingests ``subprojects/`` recursively (PLAN 3.5).
+            patient: Wait for a free run slot as long as it takes.
 
         Returns:
             ResearchArtifacts with results saved to project folder
         """
+        with project.exclusive():
+            return self._run_project(
+                project,
+                progress=progress,
+                log_level=log_level,
+                resume=resume,
+                repos_enabled=repos_enabled,
+                repo_keep_clones=repo_keep_clones,
+                materials=materials,
+                materials_limit=materials_limit,
+                brain=brain,
+                own_brain=own_brain,
+                patient=patient,
+            )
+
+    def _run_project(
+        self,
+        project: Project,
+        *,
+        progress: ProgressCallback | None,
+        log_level: str,
+        resume: bool,
+        repos_enabled: bool,
+        repo_keep_clones: bool,
+        materials: bool,
+        materials_limit: int,
+        brain: Path | None,
+        own_brain: bool,
+        patient: bool,
+    ) -> ResearchArtifacts:
+        """:meth:`run_project`, with the project held."""
         from researchkit.providers.base import ProviderResult
 
         preloaded: dict[str, ProviderResult] = {}
+        slots = self.get_effective_models(project.config.preset_name)
         if resume:
-            slots = self.get_effective_models(project.config.preset_name)
             for name, payload in project.load_partials().items():
                 try:
                     result = ProviderResult.from_dict(payload)
@@ -919,6 +987,9 @@ class SocialResearchService:
             repos_enabled=repos_enabled,
             repo_dir=project.path,
             repo_keep_clones=repo_keep_clones,
+            collected=project.load_collected() if resume else None,
+            collected_sink=project.save_collected,
+            patient=patient,
         )
 
         # Save in dependency order: the derived artifacts first (a rerun that
@@ -941,6 +1012,14 @@ class SocialResearchService:
                 outcome: dict[str, Any] = ingest_into(brain, project.path)
             except Exception as e:
                 outcome = {"brain": str(brain), "error": str(e)[:300]}
+                if progress:
+                    progress(
+                        {
+                            "stage": "brain_failed",
+                            "message": "The research is finished, but saving it "
+                            f"into the brain failed: {outcome['error']}",
+                        }
+                    )
             artifacts.report_json["brain"] = outcome
             project.save_results(artifacts.report_json, artifacts.report_markdown)
         if materials and own_brain and artifacts.status != "failed":
@@ -988,7 +1067,6 @@ class SocialResearchService:
         evidence, and how an older run gets the archive-first report.
         """
         from researchkit.materials import download_materials
-        from researchkit.providers.base import ProviderResult
 
         result = project.load_results()
         if result is None:
@@ -1005,19 +1083,8 @@ class SocialResearchService:
                 "fetched": manifest.get("fetched", 0),
                 "total_cited": manifest.get("total_cited", 0),
             }
-        bundle = InsightBundle(
-            topic=str(result.get("topic") or project.config.topic),
-            keywords=list(result.get("keywords") or []),
-            days=int(result.get("days") or project.config.days),
-            providers_queried=list(result.get("providers_queried") or []),
-            meta_summary=str(result.get("meta_summary") or ""),
-            provider_results=[
-                ProviderResult.from_dict(r)
-                for r in result.get("provider_results") or []
-            ],
-            individual_summaries=dict(result.get("individual_summaries") or {}),
-            provider_models=dict(result.get("provider_models") or {}),
-            system_config_used=dict(result.get("system_config_used") or {}),
+        bundle = InsightBundle.from_dict(
+            {"topic": project.config.topic, "days": project.config.days} | result
         )
         effective_models = self.get_effective_models(project.config.preset_name)
         publication = publish(
@@ -1092,6 +1159,8 @@ class SocialResearchService:
                 extra={"stage": "super_summary_error"},
             )
         if super_md:
+            if failed := record.get("failed_subprojects"):
+                super_md = f"{_missing_parts_note(failed)}\n\n{super_md}"
             # What the sub-runs read in the cited code, once per repository.
             lessons = load_lessons(*(s.path for s in parent.list_subprojects()))
             if lessons:
@@ -1250,6 +1319,8 @@ class SocialResearchService:
         brain: Path | None = None,
         repos_enabled: bool = True,
         repo_keep_clones: bool = False,
+        patient: bool = False,
+        on_project: Callable[[Project], None] | None = None,
     ) -> tuple[Project, ResearchArtifacts]:
         """
         Create a project and immediately run research (instant mode).
@@ -1281,9 +1352,12 @@ class SocialResearchService:
             site_research_enabled=site_research_enabled,
             site_research_sites=site_research_sites,
         )
+        if on_project:
+            on_project(project)
 
         artifacts = self.run_project(
             project,
+            patient=patient,
             progress=progress,
             log_level=log_level,
             repos_enabled=repos_enabled,
@@ -1344,6 +1418,8 @@ class SocialResearchService:
         materials: bool = True,
         materials_limit: int = 0,
         decompose: bool = True,
+        patient: bool = False,
+        on_project: Callable[[Project], None] | None = None,
     ) -> BoostedArtifacts:
         """Run an LLM council to improve the topic, then optionally fan out.
 
@@ -1355,6 +1431,10 @@ class SocialResearchService:
         decomposing, the run fans out into parallel sub-projects (each aware of its
         siblings) topped by an opus-authored super-summary. Otherwise it falls back
         to a single improved research run.
+
+        ``on_project`` is called with the project as soon as its folder exists,
+        so a caller can resume it from there; ``patient`` waits for a run slot
+        as long as it takes.
         """
         from researchkit.council import LLMCouncil
 
@@ -1387,6 +1467,7 @@ class SocialResearchService:
         )
         council = LLMCouncil.from_effective_models(effective_models)
         council_result = council.deliberate(topic, count=keyword_count)
+        safe_point()
         improved_topic = council_result.improved_topic or topic
         keywords = council_result.keywords
 
@@ -1424,6 +1505,8 @@ class SocialResearchService:
                 log_level=log_level,
                 materials=materials,
                 materials_limit=materials_limit,
+                patient=patient,
+                on_project=on_project,
             )
             return BoostedArtifacts(
                 project=project,
@@ -1444,8 +1527,7 @@ class SocialResearchService:
             site_research_enabled=site_research_enabled,
             site_research_sites=site_research_sites,
         )
-
-        sub_projects: list[Project] = []
+        parent.save_council(council_result.to_dict())
         for i, sub_topic in enumerate(subqueries, start=1):
             sub_config = ProjectConfig(
                 topic=sub_topic,
@@ -1461,25 +1543,94 @@ class SocialResearchService:
                 parent_topic=improved_topic,
                 sibling_topics=list(subqueries),
             )
-            sub_projects.append(create_subproject(parent, sub_config, i))
+            create_subproject(parent, sub_config, i)
+        if on_project:
+            on_project(parent)
+        return self.resume_boosted(
+            parent,
+            progress=progress,
+            log_level=log_level,
+            materials=materials,
+            materials_limit=materials_limit,
+        )
+
+    def resume_boosted(
+        self,
+        parent: Project,
+        *,
+        progress: ProgressCallback | None = None,
+        log_level: str = "DEBUG",
+        materials: bool = True,
+        materials_limit: int = 0,
+    ) -> BoostedArtifacts:
+        """Run the parts of a boosted run that have no result yet, then write
+        its super-summary.
+
+        A fresh run comes through here too: none of its parts is finished. A
+        part that fails does not take the others down; it is named in the
+        report and in ``result.json`` (``failed_subprojects``), and resuming
+        again runs only that one. With no part finished there is nothing to
+        report: that raises, and the run stays resumable.
+        """
+        with parent.exclusive():
+            return self._resume_boosted(
+                parent,
+                progress=progress,
+                log_level=log_level,
+                materials=materials,
+                materials_limit=materials_limit,
+            )
+
+    def _resume_boosted(
+        self,
+        parent: Project,
+        *,
+        progress: ProgressCallback | None,
+        log_level: str,
+        materials: bool,
+        materials_limit: int,
+    ) -> BoostedArtifacts:
+        """:meth:`resume_boosted`, with the parent held."""
+        from researchkit.council import CouncilResult
+
+        effective_models = self.get_effective_models(parent.config.preset_name)
+        refuse_api_billed_llm(effective_models, parent.config.providers)
+        council = parent.load_council()
+        sub_projects = parent.list_subprojects()
+        finished = [s for s in sub_projects if s.has_results]
+
+        def emit(evt: ProgressEvent) -> None:
+            logger.info(
+                evt.get("message", evt.get("stage", "-")),
+                extra={"stage": evt.get("stage", "-")},
+            )
+            if progress:
+                progress(evt)
 
         emit(
             {
                 "stage": "boost_collecting",
-                "message": f"Running {len(sub_projects)} sub-projects in parallel",
+                "message": f"Running {len(sub_projects) - len(finished)} "
+                "sub-projects in parallel"
+                + (f"; {len(finished)} already finished" if finished else ""),
                 "count": len(sub_projects),
+                "parts": [
+                    {"topic": s.config.topic, "done": s.has_results}
+                    for s in sub_projects
+                ],
             }
         )
-
-        from researchkit.safe_io import carry_context
 
         def run_one(sub: Project) -> ResearchArtifacts:
             def sub_progress(evt: ProgressEvent) -> None:
                 if progress:
                     progress({**evt, "subproject": sub.config.topic})
 
+            if sub.has_results:
+                return self._artifacts_of(sub)
             # Each sub archives its own citations in-run; only the parent
-            # gets a brain, over the whole study (PLAN 3.5).
+            # gets a brain, over the whole study (PLAN 3.5). It waits for a
+            # run slot however long that takes: giving up left its part out.
             return self.run_project(
                 sub,
                 progress=sub_progress,
@@ -1487,22 +1638,39 @@ class SocialResearchService:
                 materials=materials,
                 materials_limit=materials_limit,
                 own_brain=False,
+                patient=True,
             )
 
-        sub_artifacts: list[ResearchArtifacts] = []
-        with ThreadPoolExecutor(max_workers=len(sub_projects)) as executor:
+        artifacts: dict[str, ResearchArtifacts] = {}
+        failed: list[dict[str, str]] = []
+        with ThreadPoolExecutor(max_workers=max(len(sub_projects), 1)) as executor:
             future_to_sub = {
                 executor.submit(carry_context(run_one), s): s for s in sub_projects
             }
             for future in as_completed(future_to_sub):
                 sub = future_to_sub[future]
                 try:
-                    sub_artifacts.append(future.result())
+                    artifacts[sub.name] = future.result()
                 except Exception as e:
-                    logger.warning(
-                        f"Sub-project failed ({sub.config.topic}): {e}",
-                        extra={"stage": "boost_subproject_error"},
+                    reason = " ".join(str(e).split())[:300] or type(e).__name__
+                    failed.append(
+                        {"name": sub.name, "topic": sub.config.topic, "error": reason}
                     )
+                    message = f"One part failed: {sub.config.topic[:120]} ({reason})"
+                    logger.warning(message, extra={"stage": "subproject_failed"})
+                    if progress:
+                        progress(
+                            {
+                                "stage": "subproject_failed",
+                                "message": message,
+                                "subproject": sub.config.topic,
+                                "error": reason,
+                            }
+                        )
+        if not artifacts:
+            reasons = "; ".join(sorted({f["error"] for f in failed}))
+            raise RuntimeError(f"No part of the research finished: {reasons}")
+        safe_point()
 
         # --- Super-summary across sub-projects ---------------------------
         emit(
@@ -1511,29 +1679,17 @@ class SocialResearchService:
                 "message": f"Generating super-summary (model={effective_models.council_boss})",
             }
         )
-        # Pair artifacts back to their sub-topics in decomposition order.
-        topic_by_path = {s.path: s.config.topic for s in sub_projects}
-        payloads: list[dict[str, str]] = []
-        for art in sub_artifacts:
-            subtopic = next(
-                (
-                    t
-                    for p, t in topic_by_path.items()
-                    if art.report_path and p in art.report_path.parents
-                ),
-                "Sub-investigation",
-            )
-            payloads.append(self._subreport_payload(subtopic, art))
-
+        done = [s for s in sub_projects if s.name in artifacts]
         super_md = self._super_summarize(
             parent,
-            payloads,
+            [self._subreport_payload(s.config.topic, artifacts[s.name]) for s in done],
             effective_models,
             {
                 "decomposed": True,
-                "overarching_topic": improved_topic,
-                "council": council_result.to_dict(),
+                "overarching_topic": parent.config.topic,
+                "council": council,
                 "subprojects": [s.name for s in sub_projects],
+                **({"failed_subprojects": failed} if failed else {}),
             },
         )
         emit(
@@ -1544,16 +1700,35 @@ class SocialResearchService:
                 else "Super-summary skipped",
             }
         )
-        if materials and sub_artifacts:
+        if materials:
             self._build_own_brain(parent, progress)
 
         return BoostedArtifacts(
             project=parent,
-            council_result=council_result,
+            council_result=CouncilResult.from_dict(
+                council or {"improved_topic": parent.config.topic}
+            ),
             decomposed=True,
             sub_projects=sub_projects,
-            sub_artifacts=sub_artifacts,
+            sub_artifacts=[artifacts[s.name] for s in done],
             super_summary_markdown=super_md,
+            failed=failed,
+        )
+
+    @staticmethod
+    def _artifacts_of(project: Project) -> ResearchArtifacts:
+        """A finished project's artifacts, read back from its folder."""
+        result = project.load_results() or {}
+        status = result.get("run_status") or {}
+        return ResearchArtifacts(
+            run_id=str(result.get("run_id") or project.name),
+            bundle=InsightBundle.from_dict(result),
+            report_markdown=project.report_path.read_text(encoding="utf-8")
+            if project.report_path.is_file()
+            else "",
+            report_json=result,
+            report_path=project.report_path,
+            status=str(status.get("status") or "ok"),
         )
 
     def add_user_source(

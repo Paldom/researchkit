@@ -66,6 +66,9 @@ Every live run spends. Test with the smallest thing that proves the change:
   effort (an HTML draft, then a review of its render), screenshotted to PNG by
   headless Chrome. `RESEARCHKIT_ARTICLE_FINISH=0` turns the pass off for a
   smoke test.
+- **A stop is a `BaseException`** (`RunCancelled`): the pipeline is fail-open, so
+  never catch it with the failures, and put `safe_point()` only where everything
+  so far is on disk. Look at the web UI on a fake service, not on a real run.
 - **Never boost to smoke-test.** `--boost` and `explore` fan out into many
   sub-runs and multiply cost by the fan-out. They are for real research, not
   verification.

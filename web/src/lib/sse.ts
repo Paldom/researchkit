@@ -1,7 +1,10 @@
-export interface RunProgress {
+export interface RunEvent {
   stage: string
   message: string
   provider?: string
+  subproject?: string
+  error?: string
+  at?: number
   done?: number
   total?: number
 }
@@ -16,66 +19,42 @@ function asRecord(data: string): Record<string, unknown> | null {
 }
 
 /** Parse the payload of an SSE `progress` event. Returns null on malformed data. */
-export function parseProgress(data: string): RunProgress | null {
+export function parseEvent(data: string): RunEvent | null {
   const v = asRecord(data)
   if (!v || typeof v.stage !== 'string' || typeof v.message !== 'string') return null
+  const text = (key: string) => (typeof v[key] === 'string' ? (v[key] as string) : undefined)
+  const number = (key: string) => (typeof v[key] === 'number' ? (v[key] as number) : undefined)
   return {
     stage: v.stage,
     message: v.message,
-    provider: typeof v.provider === 'string' ? v.provider : undefined,
-    done: typeof v.done === 'number' ? v.done : undefined,
-    total: typeof v.total === 'number' ? v.total : undefined,
+    provider: text('provider'),
+    subproject: text('subproject'),
+    error: text('error'),
+    at: number('at'),
+    done: number('done'),
+    total: number('total'),
   }
 }
 
-/** Parse the payload of an SSE `done` event. Returns the project name or null. */
-export function parseDone(data: string): string | null {
-  const v = asRecord(data)
-  return v && typeof v.project === 'string' ? v.project : null
-}
-
-/** Parse the payload of an SSE `error` event. Returns the error message or null. */
-export function parseErrorMessage(data: string): string | null {
-  const v = asRecord(data)
-  return v && typeof v.message === 'string' ? v.message : null
-}
-
-export interface RunHandlers {
-  onProgress: (event: RunProgress) => void
-  onDone: (project: string) => void
-  onError: (message: string) => void
-}
-
 /**
- * Subscribe to the event stream of a research run.
- * Closes itself on terminal events; returns a function to close it early.
+ * Follow a run's events, from number `after` on. The browser reconnects by
+ * itself and says which event it saw last, so nothing is lost or repeated.
+ * `onEnd` is called once, when the run is no longer active.
  */
-export function subscribeToRun(runId: string, handlers: RunHandlers): () => void {
-  const es = new EventSource(`/api/research/${encodeURIComponent(runId)}/events`)
-
+export function followRun(
+  runId: string,
+  after: number,
+  onEvent: (event: RunEvent) => void,
+  onEnd: () => void,
+): () => void {
+  const es = new EventSource(`/api/research/${encodeURIComponent(runId)}/events?after=${after}`)
   es.addEventListener('progress', (e) => {
-    const progress = parseProgress((e as MessageEvent<string>).data)
-    if (progress) handlers.onProgress(progress)
+    const event = parseEvent((e as MessageEvent<string>).data)
+    if (event) onEvent(event)
   })
-
-  es.addEventListener('done', (e) => {
+  es.addEventListener('end', () => {
     es.close()
-    const project = parseDone((e as MessageEvent<string>).data)
-    if (project) handlers.onDone(project)
-    else handlers.onError('Run finished but the done event was malformed.')
+    onEnd()
   })
-
-  es.addEventListener('error', (e) => {
-    if (e instanceof MessageEvent) {
-      // Server-sent `event: error` — the run failed.
-      es.close()
-      handlers.onError(parseErrorMessage(e.data) ?? 'The research run failed.')
-    } else if (es.readyState === EventSource.CLOSED) {
-      // Fatal transport error; EventSource gave up.
-      handlers.onError('Lost connection to the event stream.')
-    }
-    // ponytail: otherwise EventSource reconnects on its own — no retry code here.
-  })
-
   return () => es.close()
 }

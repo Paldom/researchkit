@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react'
-import type { RunProgress } from '../lib/sse'
+import type { RunEvent } from '../lib/sse'
 
 interface Props {
-  events: RunProgress[]
+  events: RunEvent[]
   running: boolean
 }
+
+const clock = (at?: number) =>
+  at === undefined
+    ? ''
+    : new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 export default function ProgressFeed({ events, running }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -15,36 +20,32 @@ export default function ProgressFeed({ events, running }: Props) {
   }, [events])
 
   return (
-    <section aria-label="Run progress">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-neutral-500">
-        Progress
-      </h2>
-      <div
-        ref={scrollRef}
-        className="max-h-80 space-y-1 overflow-y-auto rounded-lg border border-neutral-200
-          bg-neutral-50 p-3 font-mono text-xs dark:border-neutral-800 dark:bg-neutral-900"
-      >
-        {events.map((e, i) => (
-          <div key={i} className="flex items-baseline gap-2">
-            <span
-              className="shrink-0 rounded bg-orange-100 px-1.5 py-0.5 font-sans font-medium
-                text-orange-700 dark:bg-orange-950 dark:text-orange-300"
-            >
-              {e.stage}
-            </span>
-            <span className="min-w-0 break-words">
-              {e.provider ? `${e.provider}: ` : ''}
-              {e.message}
-            </span>
-            {e.done !== undefined && e.total !== undefined && (
-              <span className="ml-auto shrink-0 text-neutral-500">
-                {e.done}/{e.total}
-              </span>
+    <div
+      ref={scrollRef}
+      role="log"
+      aria-label="Run log"
+      className="max-h-80 space-y-1 overflow-y-auto rounded-lg border border-neutral-200
+        bg-neutral-50 p-3 font-mono text-xs dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      {events.map((e, i) => (
+        <div key={i} className="flex items-baseline gap-2">
+          <span className="shrink-0 text-neutral-400">{clock(e.at)}</span>
+          <span className="min-w-0 break-words">
+            {e.subproject && (
+              <span className="text-neutral-500">[{e.subproject.slice(0, 40)}…] </span>
             )}
-          </div>
-        ))}
-        {running && <div className="animate-pulse text-neutral-500">working…</div>}
-      </div>
-    </section>
+            {e.message}
+            {e.error && <span className="text-red-700 dark:text-red-400"> ({e.error})</span>}
+          </span>
+          {e.done !== undefined && e.total !== undefined && (
+            <span className="ml-auto shrink-0 text-neutral-500">
+              {e.done}/{e.total}
+            </span>
+          )}
+        </div>
+      ))}
+      {running && <div className="animate-pulse text-neutral-500">working…</div>}
+      {!running && events.length === 0 && <div className="text-neutral-500">Nothing logged.</div>}
+    </div>
   )
 }
