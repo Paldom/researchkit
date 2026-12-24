@@ -285,7 +285,8 @@ claude mcp add --transport http researchkit http://127.0.0.1:8765/mcp
 
 Explore is start, poll, read because a run outlasts a tool call. `Host` and
 `Origin` are validated: a tunnel or LAN hostname needs `--allow-host name:port`.
-The `explore-remote` skill wraps all of it.
+The `explore-remote` skill in this repository wraps all of it; it is not
+published with the others.
 
 ## Runaway protection
 
