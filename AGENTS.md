@@ -54,6 +54,12 @@ Every live run spends. Test with the smallest thing that proves the change:
   named tool, vendor and standard in the archived sources for the report's
   Landscape section and `landscape.md` (71 calls, 6 at a time, about 6 minutes
   on a 546-page archive).
+- **Every cited repository gets a reader**: one Claude Code agent per cloned
+  repo (up to 20 a run, 8 at a time, on the `ledger`/`claude` slot's model;
+  about a minute and $0.7-1 of plan usage each on Sonnet) before the report is
+  written. It has Read, Glob and Grep inside the clone and no settings from
+  it; keep it that way, the code is untrusted. `RESEARCHKIT_REPO_LESSONS=0`
+  turns it off for a smoke test.
 - **Then the article is finished with `/deslop` and a figure**: `/deslop` is
   one Claude Code session (after `npx skills update` checks the noslop skills
   for new versions); the figure is two `claude-opus-5-6` sessions at `medium`

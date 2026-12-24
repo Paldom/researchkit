@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -210,11 +211,11 @@ class TestHarvestThenDelete:
         assert (tmp_path / "repos" / "o-widget" / "src" / "core.py").is_file()
         assert (tmp_path / "repos" / "o-widget.md").is_file()  # extract regardless
 
-    def test_a_clone_is_never_deleted_without_an_extract(
+    def test_the_clone_goes_even_when_its_extract_cannot_be_written(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # If writing the extract fails, deleting the tree would lose the repo
-        # entirely — the whole point of the ordering.
+        # A full disk is why the write fails; a clone left behind fills it.
+        # The repo is one `git clone` away, and what was read is in memory.
         monkeypatch.setattr(repos_mod.shutil, "which", lambda b: "/usr/bin/git")
         monkeypatch.setattr(
             repos_mod, "_clone", lambda url, dest, **kw: _fake_repo(dest)
@@ -230,8 +231,52 @@ class TestHarvestThenDelete:
         [repo] = repos_mod.clone_cited_repos(
             tmp_path, _result("https://github.com/o/widget")
         )
-        assert repo.deleted is False
-        assert (tmp_path / "repos" / "o-widget" / "README.md").is_file()
+        assert repo.deleted and repo.docs and not repo.extract_file
+        assert [p.name for p in (tmp_path / "repos").iterdir()] == ["SUMMARY.md"]
+
+    def test_a_clone_cut_off_mid_download_leaves_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The 9.6 GB found on 2026-12-24: git killed at its timeout, its
+        # half-written tree left in repos/, and read as complete the next time.
+        monkeypatch.setattr(repos_mod.shutil, "which", lambda b: "/usr/bin/git")
+        seen: list[Path] = []
+
+        def killed(url: str, dest: Path, **kw: Any) -> None:
+            _fake_repo(dest)
+            seen.append(dest)
+            raise RuntimeError("clone timed out after 90s")
+
+        monkeypatch.setattr(repos_mod, "_clone", killed)
+        for keep in (False, True):
+            [repo] = repos_mod.extract_repos_for_run(
+                tmp_path, _result("https://github.com/o/big"), keep_clones=keep
+            )
+            assert not repo.ok and "timed out" in (repo.error or "")
+        assert list((tmp_path / "repos").iterdir()) == []
+        assert not any(dest.exists() for dest in seen)
+
+    def test_only_readable_files_are_downloaded(self, tmp_path: Path) -> None:
+        import subprocess
+
+        origin = tmp_path / "origin"
+        _fake_repo(origin)
+        shutil.rmtree(origin / ".git")
+        (origin / "demo.mp4").write_bytes(b"\0" * 50_000)
+        (origin / "link.md").symlink_to("/etc/hosts")
+        git = ["git", "-C", str(origin), "-c", "user.name=t", "-c", "user.email=t@t"]
+        for step in (["init", "-q"], ["add", "-A", "-f"], ["commit", "-qm", "x"]):
+            subprocess.run([*git, *step], check=True, capture_output=True)
+        subprocess.run([*git, "config", "uploadpack.allowFilter", "true"], check=True)
+
+        dest = tmp_path / "clone"
+        repos_mod._clone(f"file://{origin}", dest)
+        assert (dest / "src" / "core.py").is_file() and (dest / "README.md").is_file()
+        assert not (dest / "demo.mp4").exists()
+        assert not (dest / "node_modules").exists()
+        assert not (dest / "link.md").is_symlink()  # never a way out of the tree
+        # The counts describe the repository, not what was checked out.
+        assert Path("demo.mp4") in repos_mod._all_paths(dest)
 
     def test_summary_points_at_the_extract(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -246,16 +291,19 @@ class TestHarvestThenDelete:
     ) -> None:
         monkeypatch.setattr(repos_mod.shutil, "which", lambda b: "/usr/bin/git")
 
-        def huge(url: str, dest: Path) -> None:
+        def huge(url: str, dest: Path, **kw: Any) -> None:
             dest.mkdir(parents=True)
             (dest / "README.md").write_text("x" * 500_000, encoding="utf-8")
+            for i in range(9):
+                (dest / f"doc{i}.md").write_text("y" * 500_000, encoding="utf-8")
 
         monkeypatch.setattr(repos_mod, "_clone", huge)
         [repo] = repos_mod.clone_cited_repos(
             tmp_path, _result("https://github.com/o/huge")
         )
         # Deleting the clone must not mean swallowing it whole into the pack.
-        assert sum(len(text) for _, text in repo.docs) <= repos_mod._DOC_TOTAL_CHARS
+        kept = sum(len(text) for _, text in repo.docs)
+        assert kept == repos_mod._README_CHARS + repos_mod._DOC_TOTAL_CHARS
 
 
 class TestPipelineEnrichment:

@@ -74,3 +74,23 @@ def test_extracts_finished_after_the_archive_join_its_manifest(tmp_path: Path) -
     assert [e.get("file") for e in manifest["entries"]] == [None, "repo-o-r.md"]
     assert manifest["repo_extracts"] == 1
     assert (tmp_path / "materials" / "repo-o-r.md").is_file()
+
+
+def test_the_extract_takes_the_place_of_the_repos_web_page() -> None:
+    from researchkit.materials import _with_repo_extracts
+
+    page = {
+        "url": "https://github.com/o/r/",
+        "origin": "http",
+        "file": "001-githubcom.md",
+        "providers": ["grok"],
+    }
+    other = {"url": "https://github.com/o/r/issues/3", "origin": "http"}
+    row = {"url": "https://github.com/o/r", "origin": "repo_extract", "file": "repo.md"}
+    new = {"url": "https://github.com/o/new", "origin": "repo_extract"}
+    merged = _with_repo_extracts([page, other], [row, new])
+    # One entry per URL, in place, so a source keeps its number and providers.
+    assert merged == [{**page, **row}, other, new]
+    assert _with_repo_extracts(merged, [row, new]) == merged  # idempotent
+    # A later pass that could not read the repo keeps what an earlier one did.
+    assert _with_repo_extracts(merged, []) == merged

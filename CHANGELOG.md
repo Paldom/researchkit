@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   super-summary and the run's brain: how a boosted run is finished after its
   writers hit a subscription limit, without new research.
 
+- **Lessons from the code.** An agent reads every cloned repository from end to
+  end (read-only, locked into the clone) and keeps what it teaches about the
+  topic, each lesson with its files: a section in `report.md`, all of it in
+  `lessons.md`, the repo's page in the brain, and a merged section in a boosted
+  run's parent report. `researchkit repos <project>` does it for a finished
+  run. It replaces the `repos` command's one-paragraph summary.
+
 - `codex:<model>:fast` runs a Codex step in fast mode, in any slot.
 
 - `ledger` model slot: the entity ledger and `verify`, whose call count grows
@@ -45,6 +52,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Clones of cited repositories were left behind (9.6 GB in 138 of them): a clone
+  killed at its 45 s limit stayed in `repos/`, unread. Clones now live in a
+  temporary folder that is always deleted, and fetch only code and
+  documentation, so the big repositories that used to time out are read too.
+- A repository's extract takes the place of its GitHub web page in the archive.
+  Both were listed under one URL, and the brain and the report's checks could
+  read the page instead. The extract keeps the README in full.
 - The corroboration check counted two papers on arXiv, or two repositories
   on GitHub, as one origin and flagged the sentence; on shared hosts the
   paper or the account is the origin now.

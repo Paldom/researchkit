@@ -11,6 +11,7 @@ import contextvars
 import dataclasses
 import json
 import logging
+import re
 import shutil
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -19,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from researchkit import repo_lessons
 from researchkit.aggregator import InsightAggregator, InsightBundle
 from researchkit.final_summary import (
     SuperSummaryGenerator,
@@ -37,7 +39,15 @@ from researchkit.project import (
 )
 from researchkit.prompts import run_context_note_scope
 from researchkit.publish import Publication, publish, render_failure_article
+from researchkit.repo_lessons import (
+    LESSONS_FILE,
+    SUPER_SUMMARY_LESSONS,
+    lessons_markdown,
+    load_lessons,
+)
+from researchkit.repos import Study
 from researchkit.run_limit import run_slot
+from researchkit.safe_io import atomic_write_text
 from researchkit.system_config import EffectiveModels, SystemConfigManager
 from researchkit.utils import slugify
 
@@ -139,6 +149,31 @@ def _build_sibling_note(
             + "."
         )
     return "\n".join(lines)
+
+
+def repo_study(topic: str, em: EffectiveModels | None) -> Study | None:
+    """The reader of cited repositories for a run, on the preset's bulk model
+    (one agent per repository); None when it is switched off."""
+    from researchkit.publish import _bulk
+
+    if not repo_lessons.enabled():
+        return None
+    model, _ = _bulk(em)
+
+    def study(tree: Path, slug: str, left: float) -> dict[str, Any] | None:
+        return repo_lessons.study_repo(
+            tree, slug, topic=topic, model=model, timeout_s=left
+        )
+
+    return study
+
+
+def _before_references(markdown: str, section: str) -> str:
+    """``markdown`` with ``section`` ahead of its reference list, or last."""
+    m = re.search(r"^## (?:Key )?(?:References|Sources)\b", markdown, flags=re.M)
+    if not m:
+        return f"{markdown.rstrip()}\n\n{section}\n"
+    return f"{markdown[: m.start()]}{section}\n\n{markdown[m.start() :]}"
 
 
 def _super_summary_unavailable_report(reason: str | None) -> str:
@@ -342,8 +377,9 @@ class SocialResearchService:
         emit: ProgressCallback,
         *,
         keep_clones: bool = False,
+        study: Study | None = None,
     ) -> list[str]:
-        """Harvest the repos this run cited; return compact cards for the prompt.
+        """Read the repos this run cited; return compact cards for the prompt.
 
         Bounded and fail-open by construction: the providers' answers are
         already paid for and on disk by the time this runs, so nothing here is
@@ -352,6 +388,8 @@ class SocialResearchService:
         quietly dropped its grounding reads as more authoritative than it is.
         """
         from researchkit.repos import (
+            _PIPELINE_DEADLINE_S,
+            _STUDY_DEADLINE_S,
             extract_repo_urls,
             extract_repos_for_run,
             render_repo_card,
@@ -370,7 +408,13 @@ class SocialResearchService:
             }
         )
         try:
-            repos = extract_repos_for_run(repo_dir, result, keep_clones=keep_clones)
+            repos = extract_repos_for_run(
+                repo_dir,
+                result,
+                deadline_s=_STUDY_DEADLINE_S if study else _PIPELINE_DEADLINE_S,
+                keep_clones=keep_clones,
+                study=study,
+            )
         except Exception as e:  # defence in depth; the helper already swallows
             logger.warning("repo enrichment failed outright: %s", e)
             repos = []
@@ -383,6 +427,7 @@ class SocialResearchService:
                 "extract_file": r.extract_file,
                 "docs": len(r.docs),
                 "declarations": len(r.api),
+                "lessons": len(r.study["lessons"]) if r.study else 0,
                 "clone_deleted": r.deleted,
                 "error": r.error,
             }
@@ -395,6 +440,11 @@ class SocialResearchService:
                 "message": (
                     f"Repository grounding: {len(usable)}/{len(wanted)} harvested"
                     + (f", {missing} unavailable in time" if missing else "")
+                    + (
+                        f", lessons from {sum(1 for r in repos if r.study)}"
+                        if study
+                        else ""
+                    )
                 ),
                 "harvested": len(usable),
                 "requested": len(wanted),
@@ -555,6 +605,7 @@ class SocialResearchService:
                     bundle,
                     emit,
                     keep_clones=repo_keep_clones,
+                    study=repo_study(req.topic, effective_models),
                 )
 
             # --- Archive first (PLAN 2.4) ------------------------------------
@@ -1041,6 +1092,14 @@ class SocialResearchService:
                 extra={"stage": "super_summary_error"},
             )
         if super_md:
+            # What the sub-runs read in the cited code, once per repository.
+            lessons = load_lessons(*(s.path for s in parent.list_subprojects()))
+            if lessons:
+                atomic_write_text(
+                    parent.path / LESSONS_FILE, lessons_markdown(lessons) + "\n"
+                )
+                section = lessons_markdown(lessons, top=SUPER_SUMMARY_LESSONS)
+                super_md = _before_references(super_md, section)
             parent.save_super_summary(super_md)
         parent.save_results(
             {

@@ -98,6 +98,12 @@ def _no_article_finishing(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_repo_readers(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One Claude Code agent per cited repository; tests of it opt back in.
+    monkeypatch.setenv("RESEARCHKIT_REPO_LESSONS", "0")
+
+
+@pytest.fixture(autouse=True)
 def _no_real_claude_writers(monkeypatch: pytest.MonkeyPatch) -> None:
     # The publication stage spawns Claude Code writers; a unit test must never
     # bill a subscription. Tests that exercise the writer command patch

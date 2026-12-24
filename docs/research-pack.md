@@ -14,6 +14,8 @@ projects/<timestamp>_<slug>/
 ├── claims.jsonl    # one row per cited sentence × source (see below)
 ├── evidence.md     # the report's numbered sources with archive status
 ├── providers.md    # per-slot appendix (state, summary or excerpt)
+├── lessons.md      # optional: what the cited repositories' code teaches
+├── repos/          # one page per cited repository (the clones are deleted)
 ├── claims.labels.jsonl  # optional: `researchkit verify` labels
 ├── rubric.json     # optional: `researchkit score` grade
 ├── brain/          # the pack's own brainkit brain over materials/

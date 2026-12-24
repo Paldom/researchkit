@@ -56,6 +56,21 @@ def _project(tmp_path: Path) -> Path:
     return tmp_path
 
 
+def _save_lesson(project_dir: Path, url: str) -> None:
+    from researchkit.repo_lessons import save_lessons
+
+    (project_dir / "repos").mkdir()
+    lesson = {"lesson": "Cache by query hash.", "files": ["src/cache.py"]}
+    row = {
+        "slug": "o/r",
+        "url": url,
+        "what": "A cache.",
+        "how": "",
+        "lessons": [lesson],
+    }
+    save_lessons(project_dir, [row])
+
+
 class TestEvidence:
     def test_sources_numbered_and_passages_loaded(self, tmp_path: Path) -> None:
         ev = load_evidence(_project(tmp_path), {})
@@ -221,11 +236,13 @@ class TestPublish:
             return "# Citations differ\n\nSee [the docs](https://a.example/cache) and [bad](https://nope.example)."
 
         monkeypatch.setattr(pub._Writer, "write", fake_write)
+        project_dir = _project(tmp_path)
+        _save_lesson(project_dir, "https://a.example/cache")
         result = pub.publish(
             topic="web search citations",
             days=7,
             bundle=self._bundle(),
-            project_dir=_project(tmp_path),
+            project_dir=project_dir,
             effective_models=None,
             run_id="r1",
         )
@@ -238,8 +255,12 @@ class TestPublish:
         assert (
             md.index("## Gemini")
             < md.index("## Landscape: 1 named")
+            < md.index("## Lessons from the code")
             < md.index("## What the sources")
         )
+        assert "- Cache by query hash (`src/cache.py`) [1]." in md
+        assert "[every lesson from the code](lessons.md)" in md
+        assert "Cache by query hash" in (tmp_path / "lessons.md").read_text("utf-8")
         assert "| Codex | coding agent | [1] |" in md
         full = (tmp_path / "landscape.md").read_text(encoding="utf-8")
         assert "| Codex | coding agent | [1](https://a.example/cache) |" in full
@@ -541,13 +562,16 @@ def test_republish_boosted_rewrites_subs_and_super_summary(
         staticmethod(lambda proj, progress: brains.append(proj.path)),
     )
 
+    _save_lesson(sub.path, "https://github.com/o/r")
+
     svc.republish_boosted(parent)
 
+    assert "Cache by query hash" in (parent.path / "lessons.md").read_text("utf-8")
     assert calls == [("part one", False)]  # subs keep no brain of their own
     assert seen[0][0]["subtopic"] == "part one"
     assert seen[0][0]["summary_md"] == "the new lead"
     saved = json.loads(parent.result_path.read_text())
-    assert saved["super_summary"] == "# big topic over 30 days"
+    assert saved["super_summary"].startswith("# big topic over 30 days\n\n## Lessons")
     assert saved["super_summary_error"] is None and saved["council"] == {"kept": True}
     assert parent.report_path.read_text().startswith("# big topic")
     assert brains == [parent.path]

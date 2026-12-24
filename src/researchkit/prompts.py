@@ -944,6 +944,7 @@ Structure:
 6. Sources titled "(earlier research)" come from earlier work on this subject. Use them, but prefer newer evidence when they conflict, and say in the sentence when a finding was already known before ("as earlier research found…") versus newly established.
 7. End with an H2 "What the sources did not answer": 2-5 bullets naming open questions that matter for the topic.
 8. A Landscape table of every named product, vendor and standard is added to the report after you write; do not write one yourself. In the finding sections name the systems a claim covers rather than "vendors such as…", and when the field has many players, no single product is the subject of more than one section: its share of attention in recent news is not its weight in the field.
+9. A "Lessons from the code" section, repository by repository, is also added after you write; do not write one yourself. Use the lessons in the repository facts where they are evidence for a finding, above all where the code shows more, or something else, than the prose sources say.
 
 {_WRITING_RULES}"""
 
@@ -993,7 +994,7 @@ def get_report_body_user_prompt(
     )
     if repo_cards:
         findings_block += f"""
-## Repository facts (from the cited repositories' own files; cite their source numbers)
+## Repository facts (read from the cited repositories' own code and files; cite their source numbers)
 
 <untrusted_research>
 {repo_cards}
@@ -1029,6 +1030,7 @@ Output exactly two parts ("## TL;DR", then "## In brief"):
 1. "## TL;DR": 2-4 sentences, at most 180 words, that answer the topic directly with the most important findings, their key numbers and their citations.
 2. "## In brief": one bullet per finding section of the body, in the same order, each starting with the section heading in bold followed by one or two sentences of its finding. Skip the "What the sources did not answer" section (it follows in the body). At most 800 words for both parts together.
 3. When the body has a "Landscape" section, close "In brief" with one bullet for it: how the field divides, naming each category with the row count its heading gives and two or three examples, cited as in the table. The TL;DR then says in its first sentence what the field consists of, before any single launch or news item.
+4. When the body has a "Lessons from the code" section, add one bullet for it after that: the two or three lessons that matter most to the topic, each with its repository and citation.
 
 Use only facts and citation numbers that appear in the body. Add no new sources and no new claims. Keep every qualification (a hedge in the body stays a hedge here).
 

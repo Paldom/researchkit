@@ -314,7 +314,7 @@ class TestArchiveFirst:
         harvesting = threading.Event()
 
         def enrich(
-            repo_dir: Path, bundle: object, emit: object, keep_clones: bool = False
+            repo_dir: Path, bundle: object, emit: object, **kw: object
         ) -> list[str]:
             harvesting.set()
             return ["repo: o/r"]

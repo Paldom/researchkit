@@ -64,6 +64,12 @@ from researchkit.prompts import (
     get_report_lead_system_prompt,
     get_report_lead_user_prompt,
 )
+from researchkit.repo_lessons import (
+    LESSONS_FILE,
+    REPORT_LESSONS,
+    lessons_markdown,
+    load_lessons,
+)
 from researchkit.safe_io import atomic_write_text
 from researchkit.urls import canonical_url
 
@@ -401,6 +407,7 @@ def publish(
         ).encode()
     ).hexdigest()
     kept = _kept_stage(project_dir, state_key)
+    lessons = load_lessons(project_dir) if project_dir is not None else []
     emit(
         {
             "stage": "report_body",
@@ -464,6 +471,15 @@ def publish(
             body = insert_landscape(
                 body, landscape_markdown(entities, unverified, top=REPORT_TOP)
             )
+            # After the Landscape: what the cited repositories' code teaches.
+            body = insert_landscape(
+                body,
+                lessons_markdown(
+                    lessons,
+                    numbers={s.url: s.n for s in evidence.sources},
+                    top=REPORT_LESSONS,
+                ),
+            )
         if body_written and not ledger_error and project_dir is not None:
             # The two expensive stages (the ledger is a call per 15,000
             # words of archive). Kept until a pass finishes, so one that
@@ -487,6 +503,9 @@ def publish(
             atomic_write_text(project_dir / LANDSCAPE_FILE, full + "\n")
         else:
             (project_dir / LANDSCAPE_FILE).unlink(missing_ok=True)
+        if lessons:
+            bank = lessons_markdown(lessons)
+            atomic_write_text(project_dir / LESSONS_FILE, bank + "\n")
     emit(
         {
             "stage": "report_body_done",
@@ -536,6 +555,7 @@ def publish(
             "---\n\nDetail: [cross-source analysis](evidence.md) · "
             "[per-provider summaries](providers.md) · "
             + (f"[full landscape]({LANDSCAPE_FILE}) · " if entities else "")
+            + (f"[every lesson from the code]({LESSONS_FILE}) · " if lessons else "")
             + "raw provider output in `result.json`.",
         ]
     )

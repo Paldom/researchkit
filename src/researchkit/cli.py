@@ -901,14 +901,17 @@ def cmd_create(args, service: SocialResearchService) -> int:
 
 
 def _clone_repos_for(project, keep_clones: bool = False, limit: int = 10) -> int:
-    """Extract the repos a finished run cited; returns how many were harvested.
+    """Read the repos a finished run cited; returns how many were harvested.
 
-    Clones, harvests docs/manifest/public surface into ``repos/<slug>.md``, then
-    deletes the tree unless ``keep_clones``.
+    Clones each, writes its lessons, docs and public surface to
+    ``repos/<slug>.md`` and the archive, then deletes the clone unless
+    ``keep_clones``.
     """
     import json
 
+    from researchkit.materials import record_repo_extracts
     from researchkit.repos import clone_cited_repos
+    from researchkit.service import repo_study
 
     try:
         result = json.loads(project.result_path.read_text(encoding="utf-8"))
@@ -921,16 +924,18 @@ def _clone_repos_for(project, keep_clones: bool = False, limit: int = 10) -> int
         models = SystemConfigManager().resolve_effective_models(
             project.config.preset_name
         )
-        summarizer = models.summarizer
     except Exception:
-        summarizer = ""
+        models = None
     repos = clone_cited_repos(
         project.path,
         result,
-        topic=project.config.topic,
-        model_spec=summarizer,
         keep_clones=keep_clones,
         limit=limit,
+        study=repo_study(project.config.topic, models),
+    )
+    record_repo_extracts(
+        project.path,
+        [{"slug": r.slug, "url": r.url, "extract_file": r.extract_file} for r in repos],
     )
     ok = sum(1 for r in repos if r.ok)
     if repos:
@@ -942,7 +947,8 @@ def _clone_repos_for(project, keep_clones: bool = False, limit: int = 10) -> int
             else "clones kept on disk"
         )
         print(
-            f"repos: {ok}/{len(repos)} extracted ({docs} doc file(s) kept), "
+            f"repos: {ok}/{len(repos)} extracted ({docs} doc file(s) kept, "
+            f"lessons from {sum(1 for r in repos if r.study)}), "
             f"{note} -> {project.path / 'repos' / 'SUMMARY.md'}",
             file=sys.stderr,
         )

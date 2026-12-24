@@ -239,12 +239,36 @@ def record_repo_extracts(project_dir: Path, extracts: list[dict[str, Any]]) -> i
     except ValueError:
         return 0
     rows = _repo_extract_entries(project_dir, {"repo_extracts": extracts})
-    manifest["entries"] = [
-        e for e in manifest.get("entries") or [] if e.get("origin") != "repo_extract"
-    ] + rows
+    manifest["entries"] = _with_repo_extracts(manifest.get("entries") or [], rows)
     manifest["repo_extracts"] = len(rows)
     _seal(manifest, project_dir)
     return len(rows)
+
+
+def _with_repo_extracts(
+    entries: list[dict[str, Any]], rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """``entries`` with each repo's extract in place of its web page.
+
+    Both have the repository's URL, and whoever reads the archive by URL (the
+    report's evidence, the brain) takes one of them: the page won, and what
+    was read in the code was lost. The extract holds the README too.
+    """
+
+    def key(row: dict[str, Any]) -> str:
+        return canonical_url(str(row.get("url") or "")).rstrip("/").lower()
+
+    extracts = {key(row): row for row in rows}
+    placed: set[str] = set()
+    merged: list[dict[str, Any]] = []
+    for entry in entries:
+        url = key(entry)
+        if url not in extracts:
+            merged.append(entry)
+        elif url not in placed:
+            placed.add(url)
+            merged.append({**entry, **extracts[url]})
+    return merged + [row for url, row in extracts.items() if url not in placed]
 
 
 def finalize_manifest(project_dir: Path) -> None:
@@ -936,7 +960,7 @@ def download_materials(
         "fetched": fetched,
         "attempted": attempts,
         "repo_extracts": len(repo_entries),
-        "entries": [e.to_dict() for e in entries] + repo_entries,
+        "entries": _with_repo_extracts([e.to_dict() for e in entries], repo_entries),
     }
     _seal(manifest, project.path)
     logger.info(

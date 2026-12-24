@@ -81,6 +81,7 @@ next steps:
 | `report.md`                   | The cited report, breadth-first: TL;DR, In brief, finding sections, Sources with their publication dates |
 | `article.md`                  | A publication-ready article, with a figure in `article-assets/`                                          |
 | `landscape.md`                | Every tool, vendor and standard the sources name, when the topic is a field                              |
+| `lessons.md`                  | What the code of the cited repositories teaches, each lesson with its files                              |
 | `claims.jsonl`                | One row per cited sentence: the handoff unit for brainkit and skillskit                                  |
 | `evidence.md`, `providers.md` | The report's appendices                                                                                  |
 | `materials/`                  | The cited pages themselves, downloaded before the report is written                                      |
@@ -285,13 +286,18 @@ coding-agent CLI it spawned is refused.
 
 GitHub repositories are primary artifacts: researchkit counts every repo the
 run cited or mentioned (sources, answer text, web-UI reports, skills.sh skill
-pages), clones the 20 most-mentioned, reads each and writes
-`repos/<owner>-<name>.md` (manifest, README, docs, public surface, every
-`SKILL.md` with its description) before the report is written, then deletes
-the clones. The extracts are archived with the sources, so they land in the
-run's brain.
-`--no-repos` skips it, `--keep-clones` keeps the trees, and
-`uv run researchkit repos <project>` does it on a finished run.
+pages) and clones the 20 most-mentioned, code and documentation only. A Claude
+Code agent that can read the clone, and nothing else, goes through its whole
+code for what it teaches about the topic. Then the clone is deleted, always.
+
+What stays is a compact knowledge bank, every lesson with the files it was read
+in: a "Lessons from the code" section in `report.md`, all of them in
+`lessons.md`, and one page per repo, `repos/<owner>-<name>.md` (lessons, README,
+docs, public surface, every `SKILL.md`), which goes to the run's brain.
+
+`--no-repos` skips it, `--keep-clones` keeps the trees and
+`RESEARCHKIT_REPO_LESSONS=0` leaves out the agents. For a finished run:
+`uv run researchkit repos <project>`, then `republish` puts it in the report.
 
 ## Resume an interrupted run
 
