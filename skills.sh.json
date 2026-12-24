@@ -1,0 +1,14 @@
+{
+  "groupings": [
+    {
+      "title": "Cited research on your own subscriptions",
+      "description": "Send one topic to many AI search providers at once and get back a single cited report with every source archived, on this machine or a remote one.",
+      "skills": ["explore", "explore-fast", "explore-remote", "researchkit"]
+    },
+    {
+      "title": "Second opinions from every model",
+      "description": "Put one question to all the coding-agent CLIs you are logged in to and compare their answers, keep the conversation going, or have a council settle it.",
+      "skills": ["advise", "advise-max", "advise-session", "council"]
+    }
+  ]
+}

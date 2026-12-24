@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 
 - **Pause, stop and resume** for a research in the web UI. A pause holds after the
@@ -40,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run. It replaces the `repos` command's one-paragraph summary.
 
 - `codex:<model>:fast` runs a Codex step in fast mode, in any slot.
+
+- `skills.sh.json` groups the eight Agent Skills on their skills.sh page.
 
 - `ledger` model slot: the entity ledger and `verify`, whose call count grows
   with the archive, can run on another model than the Claude research slot.
